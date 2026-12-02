@@ -203,6 +203,44 @@ PixelShaderOutput main(VertexShaderOutput input)
         output.color.rgb = textureColor.rgb * gMaterial.color.rgb * lightingColor + nightEmissive;
         output.color.a = textureColor.a * gMaterial.color.a;
 
+        if (gDirectionalLight.enableNightEmissive == 6u)
+        {
+            // 蜘蛛の糸（ビルボード・リボン）：フレネル反射 + 異方性ハイライト + 逆光透過キラッと感
+            float32_t radial = input.texcoord.y * 2.0f - 1.0f;
+            float32_t profile = sqrt(saturate(1.0f - radial * radial));
+            float32_t3 V = normalize(gCamera.worldPosition - input.worldPosition);
+            float32_t3 N = normalize(input.normal);
+            float32_t3 L = normalize(-gDirectionalLight.direction);
+            float32_t3 H = normalize(L + V);
+
+            float32_t fresnel = pow(saturate(1.0f - profile * abs(dot(N, V))), 2.2f);
+            float32_t backLight = pow(saturate(dot(V, -L)), 3.0f);
+            float32_t anisoBand = pow(saturate(1.0f - abs(dot(N, H) - 0.65f)), 10.0f) + pow(saturate(dot(N, H)), 18.0f);
+            float32_t glint = saturate(anisoBand * (0.45f + 0.85f * backLight));
+            float32_t fiber = 0.82f + 0.18f * sin(input.texcoord.x * 160.0f + input.texcoord.y * 12.0f);
+
+            float32_t3 silkBase = float32_t3(0.78f, 0.80f, 0.84f) * lightingColor * fiber;
+            output.color.rgb = silkBase + float32_t3(0.95f, 0.97f, 1.0f) * (fresnel * 0.55f + glint * 0.90f);
+            output.color.a = saturate((0.18f + fresnel * 0.45f + glint * 0.55f) * profile * gMaterial.color.a);
+        }
+        else if (gDirectionalLight.enableNightEmissive == 7u)
+        {
+            // 立体繭（cocoonModel_）：フレネル反射 + 繊維の異方性ハイライト + 織り目感
+            float32_t3 V = normalize(gCamera.worldPosition - input.worldPosition);
+            float32_t3 N = normalize(input.normal);
+            float32_t3 L = normalize(-gDirectionalLight.direction);
+            float32_t3 H = normalize(L + V);
+
+            float32_t fresnel = pow(saturate(1.0f - abs(dot(N, V))), 2.8f);
+            float32_t3 T = normalize(cross(N, float32_t3(0.0f, 1.0f, 0.0f)) + float32_t3(0.001f, 0.0f, 0.0f));
+            float32_t TdotH = dot(T, H);
+            float32_t sinTH = sqrt(saturate(1.0f - TdotH * TdotH));
+            float32_t aniso = pow(sinTH, 20.0f);
+            float32_t weave = 0.88f + 0.12f * sin(input.texcoord.x * 95.0f + input.texcoord.y * 55.0f) * cos(input.texcoord.y * 80.0f - input.texcoord.x * 40.0f);
+
+            output.color.rgb = output.color.rgb * weave + float32_t3(0.92f, 0.90f, 0.86f) * (fresnel * 0.42f + aniso * 0.38f);
+        }
+
         // --- 【追加】環境マップ (Environment Map) の計算 ---
         if (gMaterial.environmentCoefficient > 0.0f)
         {

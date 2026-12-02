@@ -771,6 +771,15 @@ void GamePlayScene::Initialize() {
     // デバッグ描画用の初期化
     debugSphereModel_ = Model::CreateSphereModel(device);
     debugSphereModel_->SetColor({ 0.0f, 1.0f, 1.0f, 1.0f }); // ネオンシアン (高視認性)
+    cocoonModel_ = Model::CreateCocoonModel(device);
+    if (cocoonModel_) {
+        cocoonModel_->SetEnvironmentCoefficient(0.0f);
+    }
+    silkRibbonModel_ = Model::CreateDynamicRibbonModel(device, kMaxVerletSilks, kSilkNodesPerStrand);
+    if (silkRibbonModel_) {
+        silkRibbonModel_->SetLightingEnabled(true);
+        silkRibbonModel_->SetEnvironmentCoefficient(0.0f);
+    }
     debugBoxModel_ = Model::CreateBoxModel(device);
     debugBoxModel_->SetLightingEnabled(false);
     debugBoxModel_->SetColor({ 0.45f, 1.0f, 0.10f, 1.0f }); // 青色
@@ -864,6 +873,36 @@ void GamePlayScene::Initialize() {
     }
     enemyLightData_->enableNightEmissive = 5;
     enemyLightData_->emissiveIntensity = 0.0f;
+
+    // 登場演出・巨大繭用トランスフォーム（内側芯・外側蜘蛛の巣殻）
+    cocoonInnerTransformResource_ = CreateBufferResource(device, sizeof(TransformationMatrix));
+    cocoonInnerTransformResource_->Map(0, nullptr, reinterpret_cast<void**>(&cocoonInnerTransformData_));
+    cocoonInnerTransformData_->WVP = MakeIdentity4x4();
+    cocoonInnerTransformData_->World = MakeIdentity4x4();
+    cocoonInnerTransformData_->color = { 0.90f, 0.89f, 0.85f, 1.0f };
+
+    cocoonOuterTransformResource_ = CreateBufferResource(device, sizeof(TransformationMatrix));
+    cocoonOuterTransformResource_->Map(0, nullptr, reinterpret_cast<void**>(&cocoonOuterTransformData_));
+    cocoonOuterTransformData_->WVP = MakeIdentity4x4();
+    cocoonOuterTransformData_->World = MakeIdentity4x4();
+    cocoonOuterTransformData_->color = { 1.0f, 1.0f, 1.0f, 1.0f };
+
+    // 登場演出・ビルボードリボン蜘蛛の糸＆フレネル／異方性ライト用リソース
+    silkRibbonTransformResource_ = CreateBufferResource(device, sizeof(TransformationMatrix));
+    silkRibbonTransformResource_->Map(0, nullptr, reinterpret_cast<void**>(&silkRibbonTransformData_));
+    silkRibbonTransformData_->WVP = MakeIdentity4x4();
+    silkRibbonTransformData_->World = MakeIdentity4x4();
+    silkRibbonTransformData_->color = { 1.0f, 1.0f, 1.0f, 1.0f };
+
+    silkLightResource_ = CreateBufferResource(device, sizeof(DirectionalLight));
+    silkLightResource_->Map(0, nullptr, reinterpret_cast<void**>(&silkLightData_));
+    *silkLightData_ = directionalLightData_ ? *directionalLightData_ : DirectionalLight{};
+    silkLightData_->enableNightEmissive = 6;
+
+    cocoonLightResource_ = CreateBufferResource(device, sizeof(DirectionalLight));
+    cocoonLightResource_->Map(0, nullptr, reinterpret_cast<void**>(&cocoonLightData_));
+    *cocoonLightData_ = directionalLightData_ ? *directionalLightData_ : DirectionalLight{};
+    cocoonLightData_->enableNightEmissive = 7;
 
     // 蜘蛛の巣テクスチャのロードとSRV取得
     TextureManager::GetInstance()->LoadTexture("spider web.png");
@@ -1870,6 +1909,7 @@ void GamePlayScene::Initialize() {
         isBossLanded_ = false;
         isBossRoared_ = false;
         hasEmittedRoarSlam_ = false;
+        isVerletSilksInitialized_ = false;
         hasEmittedJumpStart_ = false;
         hasEmittedJumpEnd_ = false;
         bossActionState_ = BossActionState::kIdle;
@@ -2552,7 +2592,7 @@ void GamePlayScene::Update() {
                 // ボス戦突入！ボスの姿を現し、再びボスが迫力の咆哮（Roar）を行う！
                 currentPhase_ = GamePhase::kBossFight;
                 isOpeningIntro_ = false; // ゲーム開始時の上空移動ではなく、ボス戦開始時の咆哮演出
-                bossAppearanceTimer_ = kBossIntroTotalDuration - 8.4f; // 振りかぶり構え(8.4s)〜叩きつけ砂埃〜咆哮(9.85s〜11.2s)
+                bossAppearanceTimer_ = kBossIntroTotalDuration - 12.6f; // 振りかぶり構え(12.6s)〜叩きつけ砂埃〜咆哮(13.85s〜15.2s)
                 isBossRoared_ = false;   // 再び咆哮エフェクト・衝撃波・SEを発動させる
                 hasEmittedRoarSlam_ = false;
                 bossZOffset_ = 169.0f;
@@ -2568,7 +2608,7 @@ void GamePlayScene::Update() {
         bool holdIntroForLoading = (!isTitleMode_ && SceneManager::GetInstance()->IsLoading() && !LoadingScreen::GetInstance()->ShouldDrawNextSceneUnderneath());
         if (!holdIntroForLoading) {
             float currentT = kBossIntroTotalDuration - bossAppearanceTimer_;
-            float timeScale = (!isOpeningIntro_ && currentT >= 11.2f) ? 2.4f : 1.0f;
+            float timeScale = (!isOpeningIntro_ && currentT >= 15.2f) ? 2.4f : 1.0f;
             bossAppearanceTimer_ -= kDeltaTime * timeScale;
             warningScrollOffset_ += kDeltaTime;
         }
@@ -2613,8 +2653,8 @@ void GamePlayScene::Update() {
             }
         }
 
-        // ②-a 9.65秒時点: 振りかぶった前足2本を地面へ叩きつけ、砂埃のような煙とひび割れを発生
-        if (t >= 9.65f && !hasEmittedRoarSlam_) {
+        // ②-a 13.65秒時点: 振りかぶった前足2本を地面へ叩きつけ、砂埃のような煙とひび割れを発生
+        if (t >= 13.65f && !hasEmittedRoarSlam_) {
             hasEmittedRoarSlam_ = true;
             cameraShakeTimer_ = 0.35f;
             cameraShakeIntensity_ = 2.4f;
@@ -2651,8 +2691,8 @@ void GamePlayScene::Update() {
             }
         }
 
-        // ②-b 9.85秒時点: ボス咆哮（煙を吹き飛ばして晴らし、ビルを吹き飛ばす）
-        if (t >= 9.85f && !isBossRoared_) {
+        // ②-b 13.85秒時点: ボス咆哮（煙を吹き飛ばして晴らし、ビルを吹き飛ばす）
+        if (t >= 13.85f && !isBossRoared_) {
             isBossRoared_ = true;
             cameraShakeTimer_ = 1.25f;
             cameraShakeIntensity_ = 0.9f;
@@ -2731,9 +2771,9 @@ void GamePlayScene::Update() {
             }
         }
 
-        // ③ 9.85秒〜11.2秒: ボスの咆哮エネルギー連続噴出演出 ＆ 軽い放射ブラー・画面揺れ ＆ 口元からの飛沫
-        if (t >= 9.85f && t < 11.2f) {
-            float roarProgress = std::clamp((t - 9.85f) / 1.35f, 0.0f, 1.0f);
+        // ③ 13.85秒〜15.20秒: ボスの咆哮エネルギー連続噴出演出 ＆ 軽い放射ブラー・画面揺れ ＆ 口元からの飛沫
+        if (t >= 13.85f && t < 15.2f) {
+            float roarProgress = std::clamp((t - 13.85f) / 1.35f, 0.0f, 1.0f);
             float easeRoar = std::sin(roarProgress * static_cast<float>(M_PI)); // 0 -> 1 -> 0
 
             float roarBlur = 0.026f * easeRoar;
@@ -2809,7 +2849,7 @@ void GamePlayScene::Update() {
                     }
                 }
             }
-        } else if (t >= 11.2f) {
+        } else if (t >= 15.2f) {
             camera_->SetFov(0.45f);
             useRadialBlur_ = false;
             blurIntensity_ = 0.0f;
@@ -3936,11 +3976,13 @@ void GamePlayScene::Update() {
                     camTrans.translate = { bossPos.x, camY, bossPos.z };
                     camTrans.rotate = { static_cast<float>(M_PI) * 0.5f, 0.0f, 0.0f }; // 真下(-Y)を真っ直ぐ見下ろす
                 }
-                else if (t_total < 11.2f) {
-                    // ── フェーズB/C (6.4s ～ 11.2s): モンスターハンター風 ボス登場シネマティックカメラ ──
-                    //    6.4s～7.9s : 地面スレスレから巨大な脚・爪を舐めるように映すローアングル
-                    //    7.9s～9.65s: 背中・光る複数の目～振りかぶる前足2本へゆっくり回り込み
-                    //    9.65s～11.2s: 叩きつけ砂埃 → 顔を突き出す正面ローアングル煽り咆哮（煙が晴れる）
+                else if (t_total < 15.2f) {
+                    // ── フェーズB/C (6.4s ～ 15.2s): ヤツカダキ登場ムービー再現 5カットカメラワーク ──
+                    //    6.4s～7.9s  : カット1 前脚・爪を地面スレスレから見上げるローアングル
+                    //    7.9s～9.4s  : カット2 正面の顔・光る複数の目をクローズアップ
+                    //    9.4s～11.4s : カット3 引きの全体像＋糸を吐いて巨大繭を作り周囲に網を張る
+                    //    11.4s～13.65s: カット4 巨大繭アップ～繭の中から雑魚敵が飛び出しカメラ横を飛ぶ
+                    //    13.65s～15.2s: カット5 叩きつけ砂埃 → 地面スレスレの正面超ローアングル咆哮
                     camera_->ClearTarget();
 
                     float bossProgress = fighterWorldZ_ + bossZOffset_;
@@ -3955,37 +3997,55 @@ void GamePlayScene::Update() {
 
                     Vector3 lookTarget = bossPos;
                     if (t_total < 7.9f) {
-                        // カット1: 地面スレスレ（地上5〜10m）から巨大な脚・爪を舐めるように映すローアングル
+                        // カット1: 地面スレスレから巨大な前脚・爪を舐めるように映すローアングル
                         float u = smoothstep((t_total - 6.4f) / 1.5f);
                         float dist = std::lerp(82.0f, 74.0f, u);
                         float rightOff = std::lerp(48.0f, 34.0f, u);
                         float height = std::lerp(-33.0f, -28.0f, u);
                         camTrans.translate = Add(bossPos, Add(Scale(bRailDir, -dist), Add(Scale(bRailRight, rightOff), Scale(bRailUp, height))));
                         lookTarget = Add(bossPos, Add(Scale(bRailRight, 10.0f * (1.0f - u)), Scale(bRailUp, -14.0f)));
-                    } else if (t_total < 9.65f) {
-                        // カット2: 体を映すパート（元の見やすい高さで光る目・背中・前足振りかぶりを映す）
-                        float u = smoothstep((t_total - 7.9f) / 1.75f);
-                        float dist = std::lerp(110.0f, 120.0f, u);
-                        float rightOff = std::lerp(-45.0f, -16.0f, u);
-                        float height = std::lerp(14.0f, 4.0f, u);
+                    } else if (t_total < 9.40f) {
+                        // カット2: ボスの正面の顔・光る複数の目をクローズアップで見せる
+                        float u = smoothstep((t_total - 7.9f) / 1.50f);
+                        float dist = std::lerp(66.0f, 76.0f, u);
+                        float rightOff = std::lerp(8.0f, -8.0f, u);
+                        float height = std::lerp(-14.0f, -8.0f, u);
                         camTrans.translate = Add(bossPos, Add(Scale(bRailDir, -dist), Add(Scale(bRailRight, rightOff), Scale(bRailUp, height))));
-                        lookTarget = Add(bossPos, Add(Scale(bRailDir, -10.0f), Scale(bRailUp, -4.5f)));
-                    } else if (t_total < 9.85f) {
-                        // カット3a: 前足2本の地面叩きつけ＆砂埃発生を地面ギリギリ（地上約1〜3m）の超ローアングルで捉える
-                        float u = smoothstep((t_total - 9.65f) / 0.20f);
+                        lookTarget = Add(bossPos, Add(Scale(bRailDir, -18.0f), Scale(bRailUp, -4.5f)));
+                    } else if (t_total < 12.10f) {
+                        // カット3: ボスを後ろ・高い上空から見下ろし、背中・体から雑魚敵が次々と飛び出す様子をしっかり見せる
+                        float u = smoothstep((t_total - 9.40f) / 2.70f);
+                        float backDist = std::lerp(72.0f, 58.0f, u); // +bRailDir方向（ボスの背後）
+                        float rightOff = std::lerp(-24.0f, 18.0f, u);
+                        float height = std::lerp(42.0f, 34.0f, u);
+                        camTrans.translate = Add(bossPos, Add(Scale(bRailDir, backDist), Add(Scale(bRailRight, rightOff), Scale(bRailUp, height))));
+                        lookTarget = Add(bossPos, Add(Scale(bRailDir, -8.0f), Scale(bRailUp, 0.0f)));
+                    } else if (t_total < 13.65f) {
+                        // カット4: ボスの背後上空から左側を大きく迂回しつつ正面の低い位置（叩きつけ構え）へ降りながら回り込む
+                        float u = smoothstep((t_total - 12.10f) / 1.55f);
+                        float angle = std::lerp(0.32f, 3.03f, u); // 背後(+Z) -> 左横(-X) -> 正面(-Z)へ弧を描く
+                        float radius = std::lerp(62.0f, 122.0f, u);
+                        float height = std::lerp(34.0f, -26.0f, u);
+                        camTrans.translate = Add(bossPos, Add(
+                            Scale(bRailRight, -std::sin(angle) * radius),
+                            Add(Scale(bRailUp, height), Scale(bRailDir, std::cos(angle) * radius))
+                        ));
+                        lookTarget = Add(bossPos, Add(Scale(bRailDir, std::lerp(-8.0f, -18.0f, u)), Scale(bRailUp, std::lerp(0.0f, -10.0f, u))));
+                    } else if (t_total < 13.85f) {
+                        // カット5a: 前足2本の地面叩きつけ＆砂埃発生を地面ギリギリ（地上約1〜3m）の超ローアングルで捉える
+                        float u = smoothstep((t_total - 13.65f) / 0.20f);
                         float dist = std::lerp(122.0f, 128.0f, u);
                         float rightOff = std::lerp(-14.0f, -8.0f, u);
-                        float height = std::lerp(-28.0f, -37.2f, u);
+                        float height = std::lerp(-26.0f, -37.2f, u);
                         camTrans.translate = Add(bossPos, Add(Scale(bRailDir, -dist), Add(Scale(bRailRight, rightOff), Scale(bRailUp, height))));
                         lookTarget = Add(bossPos, Add(Scale(bRailDir, -18.0f), Scale(bRailUp, -10.0f)));
                     } else {
-                        // カット3b: 咆哮時は地面スレスレ（地上約1〜1.5m）の最下層ローアングルから正面を見上げる
-                        float u = smoothstep((t_total - 9.85f) / 1.35f);
+                        // カット5b: 咆哮時は地面スレスレ（地上約1〜1.5m）の最下層ローアングルから正面を見上げる
+                        float u = smoothstep((t_total - 13.85f) / 1.35f);
                         float dist = std::lerp(128.0f, 118.0f, u);
                         float rightOff = std::lerp(-8.0f, 8.0f, u);
                         float height = std::lerp(-37.2f, -36.5f, u);
                         camTrans.translate = Add(bossPos, Add(Scale(bRailDir, -dist), Add(Scale(bRailRight, rightOff), Scale(bRailUp, height))));
-                        // 前へ突き出したボスの顔・光る複数の目・前足2本が画面に収まるよう注視
                         lookTarget = Add(bossPos, Add(Scale(bRailDir, -22.0f), Scale(bRailUp, -10.0f)));
                     }
 
@@ -3996,13 +4056,13 @@ void GamePlayScene::Update() {
                     camTrans.rotate.z = 0.0f;
                 }
                 else {
-                    // ── フェーズD (11.2s ～ 13.6s):
+                    // ── フェーズD (15.2s ～ 17.6s):
                     //    ・ゲーム開始時(isOpeningIntro_ == true): ビルを貫通しないよう、一度ビル群の上空(Y=340m)へ上がってから上空を移動し、プレイヤーの背後へ降りる
                     //    ・ボス戦開始咆哮後(isOpeningIntro_ == false): ボスは目の前(169m先)の同じ道路上にいるため、そのまま道路に沿ってプレイヤー背後へ滑らかに戻る ──
                     camera_->ClearTarget();
 
-                    float durationD = kBossIntroTotalDuration - 11.2f; // 2.4s
-                    float u = std::clamp((t_total - 11.2f) / durationD, 0.0f, 1.0f);
+                    float durationD = kBossIntroTotalDuration - 15.2f; // 2.4s
+                    float u = std::clamp((t_total - 15.2f) / durationD, 0.0f, 1.0f);
                     auto smoothstep = [](float x) {
                         x = std::clamp(x, 0.0f, 1.0f);
                         return x * x * (3.0f - 2.0f * x);
@@ -5122,28 +5182,28 @@ void GamePlayScene::Update() {
 
         float roarBlend = 0.0f;
         float roarForwardOffset = 0.0f;
-        // ボス登場カメラ完了後の前足振りかぶり〜叩きつけ〜威嚇咆哮姿勢 (8.4s 〜 11.2s)
+        // ボス登場カメラ完了後の前足振りかぶり〜叩きつけ〜威嚇咆哮姿勢 (12.60s 〜 15.20s)
         if (bossAppearanceTimer_ > 0.0f) {
             float t = kBossIntroTotalDuration - bossAppearanceTimer_;
-            if (t >= 8.4f && t < 9.65f) {
+            if (t >= 12.60f && t < 13.65f) {
                 // 振りかぶり構え：腰を落とし、頭を低く構えて前足2本を高く上げる
-                float prepT = std::clamp((t - 8.4f) / 1.25f, 0.0f, 1.0f);
+                float prepT = std::clamp((t - 12.60f) / 1.05f, 0.0f, 1.0f);
                 float easePrep = std::sin(prepT * static_cast<float>(M_PI) * 0.5f);
                 roarBlend = easePrep * 0.75f;
                 bossRotate.x = 0.0f;
                 bossRotate.z = -0.12f * easePrep;
                 bossPos.y -= 2.5f * easePrep;
-            } else if (t >= 9.65f && t < 9.85f) {
+            } else if (t >= 13.65f && t < 13.85f) {
                 // 叩きつけ〜乗り出し移行
-                float slamT = std::clamp((t - 9.65f) / 0.20f, 0.0f, 1.0f);
+                float slamT = std::clamp((t - 13.65f) / 0.20f, 0.0f, 1.0f);
                 roarBlend = 0.85f;
                 bossRotate.x = 0.0f;
                 bossRotate.z = std::lerp(-0.12f, 0.16f, slamT);
                 bossPos.y += std::lerp(-2.5f, 1.0f, slamT);
                 roarForwardOffset = 10.0f * slamT;
-            } else if (t >= 9.85f && t < 11.2f) {
+            } else if (t >= 13.85f && t < 15.20f) {
                 // 威嚇咆哮：オオカミや竜のように顔を前へ突き出して口元を相手に向け吠える
-                float roarProgress = std::clamp((t - 9.85f) / 1.35f, 0.0f, 1.0f);
+                float roarProgress = std::clamp((t - 13.85f) / 1.35f, 0.0f, 1.0f);
                 float easeRoar = std::sin(roarProgress * static_cast<float>(M_PI)); // 0 -> 1 -> 0
                 float lunge = std::clamp(std::sin(roarProgress * static_cast<float>(M_PI) * 0.85f), 0.0f, 1.0f);
                 roarBlend = easeRoar;
@@ -5323,26 +5383,26 @@ void GamePlayScene::Update() {
                     }
                 }
 
-                // 登場カメラ完了後の前脚振りかぶり〜叩きつけ〜咆哮モーション (8.4s ～ 11.2s)
+                // 登場カメラ完了後の前脚振りかぶり〜叩きつけ〜咆哮モーション (12.60s ～ 15.20s)
                 if (bossAppearanceTimer_ > 0.0f) {
                     float t_appearance = kBossIntroTotalDuration - bossAppearanceTimer_;
-                    if (t_appearance >= 8.4f && t_appearance < 9.65f) {
-                        float prepT = std::clamp((t_appearance - 8.4f) / 1.25f, 0.0f, 1.0f);
+                    if (t_appearance >= 12.60f && t_appearance < 13.65f) {
+                        float prepT = std::clamp((t_appearance - 12.60f) / 1.05f, 0.0f, 1.0f);
                         float prepEase = std::sin(prepT * static_cast<float>(M_PI) * 0.5f);
                         if (i == 0) { // 左側・最前の前脚1本：高く振りかぶる
                             currentPitch = std::lerp(normalPitch, 1.25f, prepEase);
                         } else {
                             currentPitch = std::lerp(normalPitch, -0.25f, prepEase);
                         }
-                    } else if (t_appearance >= 9.65f && t_appearance < 9.85f) {
-                        float slamT = std::clamp((t_appearance - 9.65f) / 0.20f, 0.0f, 1.0f);
+                    } else if (t_appearance >= 13.65f && t_appearance < 13.85f) {
+                        float slamT = std::clamp((t_appearance - 13.65f) / 0.20f, 0.0f, 1.0f);
                         if (i == 0) { // 地面へ一気に叩きつけ
                             currentPitch = std::lerp(1.25f, -0.35f, slamT * slamT);
                         } else {
                             currentPitch = -0.25f;
                         }
-                    } else if (t_appearance >= 9.85f && t_appearance < 11.2f) {
-                        float roarProgress = std::clamp((t_appearance - 9.85f) / 1.35f, 0.0f, 1.0f);
+                    } else if (t_appearance >= 13.85f && t_appearance < 15.20f) {
+                        float roarProgress = std::clamp((t_appearance - 13.85f) / 1.35f, 0.0f, 1.0f);
                         float returnEase = std::clamp((roarProgress - 0.55f) / 0.45f, 0.0f, 1.0f);
                         if (i == 0) { // 地面を強く掴んで支えつつ徐々に戻る
                             currentPitch = std::lerp(-0.35f, normalPitch, returnEase);
@@ -5416,26 +5476,26 @@ void GamePlayScene::Update() {
                     }
                 }
 
-                // 登場カメラ完了後の前脚振りかぶり〜叩きつけ〜咆哮モーション (8.4s ～ 11.2s)
+                // 登場カメラ完了後の前脚振りかぶり〜叩きつけ〜咆哮モーション (12.60s ～ 15.20s)
                 if (bossAppearanceTimer_ > 0.0f) {
                     float t_appearance = kBossIntroTotalDuration - bossAppearanceTimer_;
-                    if (t_appearance >= 8.4f && t_appearance < 9.65f) {
-                        float prepT = std::clamp((t_appearance - 8.4f) / 1.25f, 0.0f, 1.0f);
+                    if (t_appearance >= 12.60f && t_appearance < 13.65f) {
+                        float prepT = std::clamp((t_appearance - 12.60f) / 1.05f, 0.0f, 1.0f);
                         float prepEase = std::sin(prepT * static_cast<float>(M_PI) * 0.5f);
                         if (i == 4) { // 右側・最前の前脚1本：高く振りかぶる
                             currentPitch = std::lerp(normalPitch, 1.25f, prepEase);
                         } else {
                             currentPitch = std::lerp(normalPitch, -0.25f, prepEase);
                         }
-                    } else if (t_appearance >= 9.65f && t_appearance < 9.85f) {
-                        float slamT = std::clamp((t_appearance - 9.65f) / 0.20f, 0.0f, 1.0f);
+                    } else if (t_appearance >= 13.65f && t_appearance < 13.85f) {
+                        float slamT = std::clamp((t_appearance - 13.65f) / 0.20f, 0.0f, 1.0f);
                         if (i == 4) { // 地面へ一気に叩きつけ
                             currentPitch = std::lerp(1.25f, -0.35f, slamT * slamT);
                         } else {
                             currentPitch = -0.25f;
                         }
-                    } else if (t_appearance >= 9.85f && t_appearance < 11.2f) {
-                        float roarProgress = std::clamp((t_appearance - 9.85f) / 1.35f, 0.0f, 1.0f);
+                    } else if (t_appearance >= 13.85f && t_appearance < 15.20f) {
+                        float roarProgress = std::clamp((t_appearance - 13.85f) / 1.35f, 0.0f, 1.0f);
                         float returnEase = std::clamp((roarProgress - 0.55f) / 0.45f, 0.0f, 1.0f);
                         if (i == 4) { // 地面を強く掴んで支えつつ徐々に戻る
                             currentPitch = std::lerp(-0.35f, normalPitch, returnEase);
@@ -5780,6 +5840,78 @@ void GamePlayScene::Update() {
         }
     }
 
+    // ── ボス登場演出中：ボスの後ろ（背中・腹部）から雑魚敵8体が飛び出すシーン（糸・繭は一旦オフ） ──
+    for (int k = 0; k < 8; ++k) {
+        introMiniSpiderVisible_[k] = false;
+    }
+    isIntroCocoonVisible_ = false;
+    if (bossAppearanceTimer_ > 0.0f && !isTitleMode_) {
+        float t_app = kBossIntroTotalDuration - bossAppearanceTimer_;
+        Vector3 bossPos = GetBossPosition(0.0f);
+        float bossProgress = fighterWorldZ_ + bossZOffset_;
+        Vector3 bDir = GetRailDirection(bossProgress);
+        Vector3 bRight = CalculateRailRight(bDir);
+        Vector3 bUp = CalculateRailUp(bDir, bRight);
+        Vector3 bossBodyCenter = Add(bossPos, Add(Scale(bDir, -8.8f), Scale(bUp, -4.8f)));
+
+        // ボスの後ろ姿（背中・腹部）から雑魚敵8体が次々に出てきて羽ばたき飛び立つ
+        const float spawnTimes[8]  = { 9.45f, 9.70f, 9.95f, 10.20f, 10.45f, 10.70f, 10.95f, 11.20f };
+        const float sideFactors[8] = { -0.85f, 0.85f, -1.25f, 1.25f, -0.60f, 0.60f, -1.05f, 1.05f };
+        const float fwdOffsets[8]  = {  6.0f,  4.0f,  2.0f,  3.0f,  8.0f,  7.0f,  0.0f,  1.0f };
+        const float upOffsets[8]   = {  5.5f,  6.0f,  4.5f,  5.0f,  7.5f,  7.0f,  5.5f,  6.0f };
+        const float kFlyDuration = 2.00f;
+
+        auto calcMiniPos = [&](int k, float u) {
+            Vector3 origin = Add(bossBodyCenter, Add(
+                Scale(bRight, sideFactors[k] * 5.0f),
+                Add(Scale(bDir, fwdOffsets[k]), Scale(bUp, upOffsets[k]))
+            ));
+            // 最初の0.15は体から這い出て、その後左右・前方上空へ羽ばたきながら飛び立つ
+            float flyU = std::clamp((u - 0.15f) / 0.85f, 0.0f, 1.0f);
+            float lat = sideFactors[k] * (38.0f * flyU + 10.0f * std::sin(flyU * static_cast<float>(M_PI)));
+            float fwd = -(46.0f * flyU * flyU + 10.0f * flyU);
+            float vert = 4.0f * u + 20.0f * flyU + 8.0f * std::sin(flyU * static_cast<float>(M_PI))
+                + std::sin(enemyFlapTime_ * 30.0f + static_cast<float>(k) * 1.1f) * 0.45f;
+            return Add(origin, Add(Scale(bRight, lat), Add(Scale(bDir, fwd), Scale(bUp, vert))));
+        };
+
+        for (int k = 0; k < 8; ++k) {
+            float age = t_app - spawnTimes[k];
+            if (age >= 0.0f && age <= kFlyDuration && enemyTransformData_[k]) {
+                introMiniSpiderVisible_[k] = true;
+                float u = std::clamp(age / kFlyDuration, 0.0f, 1.0f);
+                float uNext = std::clamp(u + 0.02f, 0.0f, 1.0f);
+
+                Vector3 curPos = calcMiniPos(k, u);
+                Vector3 nextPos = calcMiniPos(k, uNext);
+                Vector3 flyDir = Subtract(nextPos, curPos);
+                float dLen = std::sqrt(flyDir.x * flyDir.x + flyDir.y * flyDir.y + flyDir.z * flyDir.z);
+                if (dLen > 0.001f) {
+                    flyDir = Scale(flyDir, 1.0f / dLen);
+                } else {
+                    flyDir = Scale(bDir, -1.0f);
+                }
+
+                Vector3 r = CalculateRailRight(flyDir);
+                Vector3 up = CalculateRailUp(flyDir, r);
+                Matrix4x4 R_base = MakeIdentity4x4();
+                R_base.m[0][0] = r.x;      R_base.m[0][1] = r.y;      R_base.m[0][2] = r.z;
+                R_base.m[1][0] = up.x;     R_base.m[1][1] = up.y;     R_base.m[1][2] = up.z;
+                R_base.m[2][0] = flyDir.x; R_base.m[2][1] = flyDir.y; R_base.m[2][2] = flyDir.z;
+
+                float hoverPitch = std::sin(enemyFlapTime_ * 15.0f + static_cast<float>(k)) * 0.10f;
+                Matrix4x4 R_local = Multiply(MakeRotateXMatrix(hoverPitch), MakeRotateYMatrix(static_cast<float>(M_PI)));
+                Matrix4x4 R_final = Multiply(R_local, R_base);
+
+                float growT = std::clamp(age / 0.35f, 0.0f, 1.0f);
+                float sc = 7.0f * std::sin(growT * static_cast<float>(M_PI) * 0.5f);
+                Matrix4x4 worldMatrix = Multiply(Multiply(MakeScaleMatrix({ sc, sc, sc }), R_final), MakeTranslateMatrix(curPos));
+                enemyTransformData_[k]->World = worldMatrix;
+                enemyTransformData_[k]->WVP = Multiply(worldMatrix, viewProjectionMatrix);
+            }
+        }
+    }
+
     // 戦闘機とエイミングのWVPの更新
     if (fighterModel_ && fighterTransformData_) {
         fighterTransformData_->WVP = Multiply(fighterTransformData_->World, viewProjectionMatrix);
@@ -5941,6 +6073,14 @@ void GamePlayScene::Update() {
                 *enemyLightData_ = *directionalLightData_;
                 enemyLightData_->enableNightEmissive = 5;
                 enemyLightData_->emissiveIntensity = enemyFlapTime_;
+            }
+            if (silkLightData_ && directionalLightData_) {
+                *silkLightData_ = *directionalLightData_;
+                silkLightData_->enableNightEmissive = 6;
+            }
+            if (cocoonLightData_ && directionalLightData_) {
+                *cocoonLightData_ = *directionalLightData_;
+                cocoonLightData_->enableNightEmissive = 7;
             }
         }
     }
@@ -6199,7 +6339,7 @@ void GamePlayScene::Update() {
             bool isBossIntro = (bossAppearanceTimer_ > 0.0f);
             float t_app = kBossIntroTotalDuration - bossAppearanceTimer_;
             Vector3 refCamPos = isBossIntro
-                ? ((t_app < 11.2f) ? GetBossPosition(0.0f, 0.0f) : camera_->GetTransform().translate)
+                ? ((t_app < 15.2f) ? GetBossPosition(0.0f, 0.0f) : camera_->GetTransform().translate)
                 : (isTitleMode_ ? GetRailPosition((std::max)(0.0f, fighterWorldZ_ - 65.0f)) : camera_->GetTransform().translate);
             float camZ = refCamPos.z;
             float camX = refCamPos.x;
@@ -6434,7 +6574,7 @@ void GamePlayScene::Update() {
             bool isBossIntro = (bossAppearanceTimer_ > 0.0f);
             float t_app = kBossIntroTotalDuration - bossAppearanceTimer_;
             Vector3 refCamPos = isBossIntro
-                ? ((t_app < 11.2f) ? GetBossPosition(0.0f, 0.0f) : camera_->GetTransform().translate)
+                ? ((t_app < 15.2f) ? GetBossPosition(0.0f, 0.0f) : camera_->GetTransform().translate)
                 : (isTitleMode_ ? GetRailPosition((std::max)(0.0f, fighterWorldZ_ - 65.0f)) : camera_->GetTransform().translate);
             float camX = refCamPos.x;
             float camZ = refCamPos.z;
@@ -6953,7 +7093,7 @@ void GamePlayScene::Draw() {
                 bool isBossIntro = (bossAppearanceTimer_ > 0.0f);
                 float t_app = kBossIntroTotalDuration - bossAppearanceTimer_;
                 Vector3 refCamPos = isBossIntro
-                    ? ((t_app < 11.2f) ? GetBossPosition(0.0f, 0.0f) : camera_->GetTransform().translate)
+                    ? ((t_app < 15.2f) ? GetBossPosition(0.0f, 0.0f) : camera_->GetTransform().translate)
                     : (isTitleMode_ ? GetRailPosition((std::max)(0.0f, fighterWorldZ_ - 65.0f)) : camera_->GetTransform().translate);
                 float camX = refCamPos.x;
                 float camZ = refCamPos.z;
@@ -7120,6 +7260,40 @@ void GamePlayScene::Draw() {
                 }
             }
 
+            // 登場演出用・専用立体繭モデル（フレネル反射 + 繊維異方性ハイライト）の描画
+            if (isIntroCocoonVisible_ && cocoonModel_ && cocoonInnerTransformResource_) {
+                if (cocoonLightResource_) {
+                    commandList->SetGraphicsRootConstantBufferView(4, cocoonLightResource_->GetGPUVirtualAddress());
+                }
+                D3D12_GPU_DESCRIPTOR_HANDLE whiteSrv = TextureManager::GetInstance()->GetSrvHandleGPU("human/white.png");
+                D3D12_GPU_DESCRIPTOR_HANDLE testSrv  = TextureManager::GetInstance()->GetSrvHandleGPU("test.dds");
+                cocoonModel_->SetLightingEnabled(true);
+                cocoonModel_->SetColor({ 0.92f, 0.90f, 0.85f, introCocoonAlpha_ });
+                cocoonModel_->PrepareDraw(commandList, whiteSrv, testSrv);
+                commandList->SetGraphicsRootConstantBufferView(1, cocoonInnerTransformResource_->GetGPUVirtualAddress());
+                cocoonModel_->DrawPrepared(commandList);
+                if (directionalLightResource_) {
+                    commandList->SetGraphicsRootConstantBufferView(4, directionalLightResource_->GetGPUVirtualAddress());
+                }
+            }
+
+            // 登場演出用・ビルボードリボン蜘蛛の糸（一旦非表示）
+            if (false && bossAppearanceTimer_ > 0.0f && !isTitleMode_ && silkRibbonModel_ && silkRibbonTransformResource_) {
+                if (silkLightResource_) {
+                    commandList->SetGraphicsRootConstantBufferView(4, silkLightResource_->GetGPUVirtualAddress());
+                }
+                D3D12_GPU_DESCRIPTOR_HANDLE whiteSrv = TextureManager::GetInstance()->GetSrvHandleGPU("human/white.png");
+                D3D12_GPU_DESCRIPTOR_HANDLE testSrv  = TextureManager::GetInstance()->GetSrvHandleGPU("test.dds");
+                silkRibbonModel_->SetLightingEnabled(true);
+                silkRibbonModel_->SetColor({ 1.0f, 1.0f, 1.0f, 1.0f });
+                silkRibbonModel_->PrepareDraw(commandList, whiteSrv, testSrv);
+                commandList->SetGraphicsRootConstantBufferView(1, silkRibbonTransformResource_->GetGPUVirtualAddress());
+                silkRibbonModel_->DrawPrepared(commandList);
+                if (directionalLightResource_) {
+                    commandList->SetGraphicsRootConstantBufferView(4, directionalLightResource_->GetGPUVirtualAddress());
+                }
+            }
+
             // 弾の描画（スター・ウォーズ風 蛍光ブラスターレーザー：鮮やかな黄緑色）
             if (debugBoxModel_) {
                 debugBoxModel_->SetLightingEnabled(false); // 発光ビームのためライティングをOFF（黒ずみ解消）
@@ -7171,8 +7345,12 @@ void GamePlayScene::Draw() {
                 }
             }
 
-            // 敵の描画（little spider モデル＋頂点シェーダーで羽ばたきアニメーション。冒頭演出中およびPHASE演出中は非表示、Phase 1 / Phase 2 で描画）
-            if (enemyModel_ && showEnemies_ && currentPhase_ != GamePhase::kBossFight && !(bossAppearanceTimer_ > 0.0f) && !(phaseIntroTimer_ >= 0.0f)) {
+            // 敵の描画（little spider モデル＋頂点シェーダーで羽ばたきアニメーション）
+            // ・通常時: Phase 1 / Phase 2 で描画
+            // ・ボス登場演出中: 咆哮前にボスの体から飛び出す6体を描画
+            bool isIntroMiniSpiders = (bossAppearanceTimer_ > 0.0f && !isTitleMode_);
+            bool isNormalEnemiesVisible = (showEnemies_ && currentPhase_ != GamePhase::kBossFight && !(bossAppearanceTimer_ > 0.0f) && !(phaseIntroTimer_ >= 0.0f));
+            if (enemyModel_ && (isIntroMiniSpiders || isNormalEnemiesVisible)) {
                 if (enemyLightResource_) {
                     commandList->SetGraphicsRootConstantBufferView(4, enemyLightResource_->GetGPUVirtualAddress());
                 }
@@ -7180,10 +7358,19 @@ void GamePlayScene::Draw() {
                 D3D12_GPU_DESCRIPTOR_HANDLE testSrv = TextureManager::GetInstance()->GetSrvHandleGPU("test.dds");
                 enemyModel_->PrepareDraw(commandList, enemySrv, testSrv);
 
-                for (int i = 0; i < kMaxEnemies; ++i) {
-                    if (enemies_[i].isAlive && enemies_[i].state != Enemy::State::kSideWait) {
-                        commandList->SetGraphicsRootConstantBufferView(1, enemyTransformResources_[i]->GetGPUVirtualAddress());
-                        enemyModel_->DrawPrepared(commandList);
+                if (isIntroMiniSpiders) {
+                    for (int i = 0; i < 8; ++i) {
+                        if (introMiniSpiderVisible_[i]) {
+                            commandList->SetGraphicsRootConstantBufferView(1, enemyTransformResources_[i]->GetGPUVirtualAddress());
+                            enemyModel_->DrawPrepared(commandList);
+                        }
+                    }
+                } else {
+                    for (int i = 0; i < kMaxEnemies; ++i) {
+                        if (enemies_[i].isAlive && enemies_[i].state != Enemy::State::kSideWait) {
+                            commandList->SetGraphicsRootConstantBufferView(1, enemyTransformResources_[i]->GetGPUVirtualAddress());
+                            enemyModel_->DrawPrepared(commandList);
+                        }
                     }
                 }
                 if (directionalLightResource_) {

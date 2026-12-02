@@ -2265,6 +2265,38 @@ void ParticleManager::EmitRoarDroplets(const Vector3& mouthPos, const Vector3& f
     }
 }
 
+void ParticleManager::EmitSilkThread(const Vector3& startPos, const Vector3& endPos, float sag, float thickness, float lifeTime) {
+    const int numPoints = 26;
+    int emitCount = numPoints;
+    std::uniform_real_distribution<float> distJitter(-0.08f, 0.08f);
+
+    for (uint32_t p = 0; p < kNumInstances && emitCount > 0; ++p) {
+        if (particles_[p].currentTime >= particles_[p].lifeTime) {
+            int idx = numPoints - emitCount;
+            float t = static_cast<float>(idx) / static_cast<float>(numPoints - 1);
+
+            // 重力による自然なカテナリー状のたるみ
+            float sagY = sag * 4.0f * t * (1.0f - t);
+            particles_[p] = {};
+            particles_[p].position = {
+                std::lerp(startPos.x, endPos.x, t) + distJitter(randomEngine_),
+                std::lerp(startPos.y, endPos.y, t) - sagY + distJitter(randomEngine_),
+                std::lerp(startPos.z, endPos.z, t) + distJitter(randomEngine_)
+            };
+            particles_[p].velocity = { 0.0f, 0.0f, 0.0f };
+            particles_[p].rotate = { 0.0f, 0.0f, 0.0f };
+            float sc = thickness * (0.85f + 0.30f * std::sin(t * static_cast<float>(M_PI)));
+            particles_[p].scale = { sc, sc, sc };
+            particles_[p].color = { 0.90f, 0.89f, 0.86f, 0.72f };
+            particles_[p].lifeTime = lifeTime;
+            particles_[p].currentTime = 0.0f;
+            particles_[p].type = Particle::Type::kBillboard;
+            particles_[p].uvTransform = MakeIdentity4x4();
+            emitCount--;
+        }
+    }
+}
+
 void ParticleManager::EmitMultiLayerExplosion(const Vector3& emitterPos, float scaleFactor) {
     std::uniform_real_distribution<float> dist01(0.0f, 1.0f);
     const float kPi = 3.14159265f;

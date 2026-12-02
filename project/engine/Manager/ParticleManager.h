@@ -123,6 +123,7 @@ public:
     );
     void BlowAwaySmoke(const Vector3& origin, float pushSpeed = 85.0f);
     void EmitRoarDroplets(const Vector3& mouthPos, const Vector3& forwardDir, int count = 14);
+    void EmitSilkThread(const Vector3& startPos, const Vector3& endPos, float sag = 2.0f, float thickness = 0.42f, float lifeTime = 0.25f);
     void EmitMultiLayerExplosion(const Vector3& emitterPos, float scaleFactor = 1.0f);
     void EmitLSystemLightning(const Vector3& startPos, const Vector3& endPos, int depth, float scale, const Vector3& color);
 

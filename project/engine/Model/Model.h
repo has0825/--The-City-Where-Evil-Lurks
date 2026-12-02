@@ -68,6 +68,8 @@ public:
     static std::unique_ptr<Model> CreateRingModel(ID3D12Device* device);
     static std::unique_ptr<Model> CreateCylinderModel(ID3D12Device* device);
     static std::unique_ptr<Model> CreateSphereModel(ID3D12Device* device);
+    static std::unique_ptr<Model> CreateCocoonModel(ID3D12Device* device);
+    static std::unique_ptr<Model> CreateDynamicRibbonModel(ID3D12Device* device, uint32_t maxStrands, uint32_t nodesPerStrand);
     static std::unique_ptr<Model> CreateBoxModel(ID3D12Device* device);
     static std::unique_ptr<Model> LoadGLTF(const std::string& filename, ID3D12Device* device);
 
@@ -112,6 +114,13 @@ public:
     void SetColor(const Vector4& color);
     void UpdateAnimation(float deltaTime);
     void SetLightingEnabled(bool enabled);
+    void UpdateSilkRibbons(
+        const Vector3* strandNodes,
+        const float* strandWidths,
+        const bool* strandActive,
+        uint32_t strandCount,
+        uint32_t nodesPerStrand,
+        const Vector3& camPos);
 
     // ── 高速描画用のゲッターを追加 ──
     D3D12_VERTEX_BUFFER_VIEW GetVertexBufferView() const { return commonData_ ? commonData_->vertexBufferView : vertexBufferView_; }
@@ -139,6 +148,9 @@ private:
     Microsoft::WRL::ComPtr<ID3D12Resource> indexResource_;
     D3D12_INDEX_BUFFER_VIEW indexBufferView_{};
     Microsoft::WRL::ComPtr<ID3D12Resource> materialResource_;
+    VertexData* mappedVertices_ = nullptr;
+    uint32_t ribbonMaxStrands_ = 0;
+    uint32_t ribbonNodesPerStrand_ = 0;
 
     void ReadNodeHierarchy(struct aiNode* node, Node& outNode);
     void ComputeSkinningMatrices(Node& node, const Matrix4x4& parentMatrix);

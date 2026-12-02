@@ -152,6 +152,259 @@ std::unique_ptr<Model> Model::CreateSphereModel(ID3D12Device* device) {
     return model;
 }
 
+std::unique_ptr<Model> Model::CreateCocoonModel(ID3D12Device* device) {
+    std::unique_ptr<Model> model = std::make_unique<Model>();
+    ModelData modelData;
+
+    const float kPi = 3.1415926535f;
+    const uint32_t kSubLat = 32;
+    const uint32_t kSubLon = 32;
+
+    // 1. 糸の巻き付き凹凸・中央の軽いくびれを持つ紡錘形の繭本体
+    auto evalCocoonSurface = [&](float phi, float theta) -> Vector3 {
+        float v = phi / kPi; // 0(上端) 〜 1(下端)
+        // 先端がやや細く中央に軽いくびれがある紡錘形プロファイル
+        float spindle = std::pow((std::max)(0.0f, std::sin(phi)), 0.72f);
+        float waist = 1.0f - 0.11f * std::exp(-((v - 0.48f) * (v - 0.48f)) / 0.022f);
+        // 斜めに交差する糸の凹凸（複数の螺旋リッジを合成）
+        float wrap1 = 0.055f * std::sin(7.0f * theta + 13.0f * phi);
+        float wrap2 = 0.040f * std::cos(10.0f * theta - 11.0f * phi);
+        float wrap3 = 0.028f * std::sin(17.0f * theta + 5.0f * phi);
+        float asym  = 0.045f * std::sin(2.0f * theta + 3.0f * phi);
+        float r = spindle * waist * (0.82f + wrap1 + wrap2 + wrap3 + asym);
+
+        float y = std::cos(phi) * 1.15f;
+        // わずかな有機的うねり
+        float bendX = 0.04f * std::sin(phi * 2.0f);
+        return { r * std::cos(theta) + bendX, y, r * std::sin(theta) };
+    };
+
+    for (uint32_t lat = 0; lat <= kSubLat; ++lat) {
+        float phi = (static_cast<float>(lat) / static_cast<float>(kSubLat)) * kPi;
+        for (uint32_t lon = 0; lon <= kSubLon; ++lon) {
+            float theta = (static_cast<float>(lon) / static_cast<float>(kSubLon)) * 2.0f * kPi;
+            Vector3 p = evalCocoonSurface(phi, theta);
+            modelData.vertices.push_back({
+                { p.x, p.y, p.z, 1.0f },
+                { static_cast<float>(lon) / kSubLon, static_cast<float>(lat) / kSubLat },
+                { 0.0f, 0.0f, 0.0f }
+            });
+        }
+    }
+    for (uint32_t lat = 0; lat < kSubLat; ++lat) {
+        for (uint32_t lon = 0; lon < kSubLon; ++lon) {
+            uint32_t v1 = lat * (kSubLon + 1) + lon;
+            uint32_t v2 = v1 + 1;
+            uint32_t v3 = (lat + 1) * (kSubLon + 1) + lon;
+            uint32_t v4 = v3 + 1;
+            modelData.indices.push_back(v1); modelData.indices.push_back(v2); modelData.indices.push_back(v3);
+            modelData.indices.push_back(v3); modelData.indices.push_back(v2); modelData.indices.push_back(v4);
+        }
+    }
+
+    // 本体のスムーズ法線を三角形から計算
+    for (size_t i = 0; i + 2 < modelData.indices.size(); i += 3) {
+        uint32_t i0 = modelData.indices[i];
+        uint32_t i1 = modelData.indices[i + 1];
+        uint32_t i2 = modelData.indices[i + 2];
+        const Vector4& p0 = modelData.vertices[i0].position;
+        const Vector4& p1 = modelData.vertices[i1].position;
+        const Vector4& p2 = modelData.vertices[i2].position;
+        Vector3 e1 = { p1.x - p0.x, p1.y - p0.y, p1.z - p0.z };
+        Vector3 e2 = { p2.x - p0.x, p2.y - p0.y, p2.z - p0.z };
+        Vector3 fn = {
+            e1.y * e2.z - e1.z * e2.y,
+            e1.z * e2.x - e1.x * e2.z,
+            e1.x * e2.y - e1.y * e2.x
+        };
+        for (uint32_t idx : { i0, i1, i2 }) {
+            modelData.vertices[idx].normal.x += fn.x;
+            modelData.vertices[idx].normal.y += fn.y;
+            modelData.vertices[idx].normal.z += fn.z;
+        }
+    }
+    for (auto& v : modelData.vertices) {
+        float len = std::sqrt(v.normal.x * v.normal.x + v.normal.y * v.normal.y + v.normal.z * v.normal.z);
+        if (len > 0.0001f) {
+            v.normal.x /= len; v.normal.y /= len; v.normal.z /= len;
+        } else {
+            v.normal = { 0.0f, 1.0f, 0.0f };
+        }
+    }
+
+    // 2. 繭の表面に斜めに何重にも巻き付く立体的な糸の束（14本の螺旋バンド）を追加
+    const int kNumStrands = 14;
+    const int kSegs = 28;
+    const int kRingSides = 5;
+    for (int s = 0; s < kNumStrands; ++s) {
+        float fs = static_cast<float>(s);
+        float tilt = 0.45f + (s % 5) * 0.22f;
+        float dirSign = (s % 2 == 0) ? 1.0f : -1.0f;
+        float phase = fs * (2.0f * kPi / static_cast<float>(kNumStrands)) * 1.7f;
+        float tubeR = 0.022f + (s % 3) * 0.008f;
+
+        uint32_t baseVtx = static_cast<uint32_t>(modelData.vertices.size());
+        for (int i = 0; i <= kSegs; ++i) {
+            float u = static_cast<float>(i) / static_cast<float>(kSegs);
+            float tAng = u * 2.0f * kPi;
+            // 斜めに周回する繭表面上の点
+            float phi = (kPi * 0.5f) + std::sin(tAng + phase) * tilt;
+            float theta = phase + dirSign * tAng;
+            Vector3 c = evalCocoonSurface(phi, theta);
+            // 表面からわずかに外側へ浮かせて糸の束を立体的に見せる
+            float outLen = std::sqrt(c.x * c.x + c.z * c.z);
+            Vector3 outN = (outLen > 0.001f) ? Vector3{ c.x / outLen, c.y * 0.3f, c.z / outLen } : Vector3{ 1.0f, 0.0f, 0.0f };
+            float onLen = std::sqrt(outN.x * outN.x + outN.y * outN.y + outN.z * outN.z);
+            outN = { outN.x / onLen, outN.y / onLen, outN.z / onLen };
+            c = { c.x + outN.x * (tubeR * 0.65f), c.y + outN.y * (tubeR * 0.65f), c.z + outN.z * (tubeR * 0.65f) };
+
+            // 進行方向接線
+            float tAngNext = tAng + 0.05f;
+            Vector3 cNext = evalCocoonSurface((kPi * 0.5f) + std::sin(tAngNext + phase) * tilt, phase + dirSign * tAngNext);
+            Vector3 tangent = { cNext.x - c.x, cNext.y - c.y, cNext.z - c.z };
+            float tLen = std::sqrt(tangent.x * tangent.x + tangent.y * tangent.y + tangent.z * tangent.z);
+            if (tLen > 0.0001f) { tangent.x /= tLen; tangent.y /= tLen; tangent.z /= tLen; }
+            else { tangent = { 0.0f, 1.0f, 0.0f }; }
+
+            // 直交基底 (outN, binorm)
+            Vector3 binorm = {
+                tangent.y * outN.z - tangent.z * outN.y,
+                tangent.z * outN.x - tangent.x * outN.z,
+                tangent.x * outN.y - tangent.y * outN.x
+            };
+            float bLen = std::sqrt(binorm.x * binorm.x + binorm.y * binorm.y + binorm.z * binorm.z);
+            if (bLen > 0.0001f) { binorm.x /= bLen; binorm.y /= bLen; binorm.z /= bLen; }
+
+            for (int j = 0; j <= kRingSides; ++j) {
+                float rAng = (static_cast<float>(j) / static_cast<float>(kRingSides)) * 2.0f * kPi;
+                float ca = std::cos(rAng);
+                float sa = std::sin(rAng);
+                Vector3 nrm = {
+                    outN.x * ca + binorm.x * sa,
+                    outN.y * ca + binorm.y * sa,
+                    outN.z * ca + binorm.z * sa
+                };
+                Vector3 vp = {
+                    c.x + nrm.x * tubeR,
+                    c.y + nrm.y * tubeR,
+                    c.z + nrm.z * tubeR
+                };
+                modelData.vertices.push_back({ { vp.x, vp.y, vp.z, 1.0f }, { u, static_cast<float>(j) / kRingSides }, nrm });
+            }
+        }
+        for (int i = 0; i < kSegs; ++i) {
+            for (int j = 0; j < kRingSides; ++j) {
+                uint32_t v1 = baseVtx + i * (kRingSides + 1) + j;
+                uint32_t v2 = v1 + 1;
+                uint32_t v3 = baseVtx + (i + 1) * (kRingSides + 1) + j;
+                uint32_t v4 = v3 + 1;
+                modelData.indices.push_back(v1); modelData.indices.push_back(v2); modelData.indices.push_back(v3);
+                modelData.indices.push_back(v3); modelData.indices.push_back(v2); modelData.indices.push_back(v4);
+            }
+        }
+    }
+
+    model->Initialize(modelData, device);
+    return model;
+}
+
+std::unique_ptr<Model> Model::CreateDynamicRibbonModel(ID3D12Device* device, uint32_t maxStrands, uint32_t nodesPerStrand) {
+    std::unique_ptr<Model> model = std::make_unique<Model>();
+    model->ribbonMaxStrands_ = maxStrands;
+    model->ribbonNodesPerStrand_ = nodesPerStrand;
+
+    ModelData modelData;
+    const uint32_t vertsPerStrand = nodesPerStrand * 2;
+    const uint32_t totalVerts = maxStrands * vertsPerStrand;
+    modelData.vertices.resize(totalVerts, { { 0.0f, 0.0f, 0.0f, 1.0f }, { 0.0f, 0.0f }, { 0.0f, 1.0f, 0.0f } });
+
+    for (uint32_t s = 0; s < maxStrands; ++s) {
+        uint32_t base = s * vertsPerStrand;
+        for (uint32_t i = 0; i + 1 < nodesPerStrand; ++i) {
+            uint32_t v0 = base + i * 2;
+            uint32_t v1 = v0 + 1;
+            uint32_t v2 = v0 + 2;
+            uint32_t v3 = v0 + 3;
+            // カメラ向きビルボードリボン（両面カリング対策で表裏両方登録）
+            modelData.indices.push_back(v0); modelData.indices.push_back(v1); modelData.indices.push_back(v2);
+            modelData.indices.push_back(v2); modelData.indices.push_back(v1); modelData.indices.push_back(v3);
+            modelData.indices.push_back(v0); modelData.indices.push_back(v2); modelData.indices.push_back(v1);
+            modelData.indices.push_back(v2); modelData.indices.push_back(v3); modelData.indices.push_back(v1);
+        }
+    }
+
+    model->Initialize(modelData, device);
+    // 毎フレームCPUからビルボードリボン頂点を高速更新するためUPLOADヒープバッファへ差し替え
+    model->vertexResource_ = CreateBufferResource(device, sizeof(VertexData) * totalVerts);
+    if (model->vertexResource_) {
+        model->vertexResource_->Map(0, nullptr, reinterpret_cast<void**>(&model->mappedVertices_));
+        model->vertexBufferView_.BufferLocation = model->vertexResource_->GetGPUVirtualAddress();
+        model->vertexBufferView_.SizeInBytes = static_cast<UINT>(sizeof(VertexData) * totalVerts);
+        model->vertexBufferView_.StrideInBytes = sizeof(VertexData);
+        if (model->mappedVertices_) {
+            std::memcpy(model->mappedVertices_, modelData.vertices.data(), sizeof(VertexData) * totalVerts);
+        }
+    }
+    return model;
+}
+
+void Model::UpdateSilkRibbons(
+    const Vector3* strandNodes,
+    const float* strandWidths,
+    const bool* strandActive,
+    uint32_t strandCount,
+    uint32_t nodesPerStrand,
+    const Vector3& camPos) {
+    if (!mappedVertices_ || nodesPerStrand < 2) return;
+    uint32_t maxS = (std::min)(strandCount, ribbonMaxStrands_);
+    uint32_t vertsPerStrand = nodesPerStrand * 2;
+
+    auto norm3 = [](const Vector3& v) -> Vector3 {
+        float l = std::sqrt(v.x * v.x + v.y * v.y + v.z * v.z);
+        return (l > 0.0001f) ? Vector3{ v.x / l, v.y / l, v.z / l } : Vector3{ 0.0f, 1.0f, 0.0f };
+    };
+    auto cross3 = [](const Vector3& a, const Vector3& b) -> Vector3 {
+        return { a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x };
+    };
+
+    for (uint32_t s = 0; s < ribbonMaxStrands_; ++s) {
+        uint32_t base = s * vertsPerStrand;
+        if (s >= maxS || !strandActive[s]) {
+            for (uint32_t v = 0; v < vertsPerStrand; ++v) {
+                mappedVertices_[base + v].position = { 0.0f, 0.0f, 0.0f, 1.0f };
+            }
+            continue;
+        }
+
+        float halfW = strandWidths[s] * 0.5f;
+        const Vector3* pts = strandNodes + s * nodesPerStrand;
+        for (uint32_t i = 0; i < nodesPerStrand; ++i) {
+            const Vector3& p = pts[i];
+            Vector3 pPrev = (i > 0) ? pts[i - 1] : pts[i];
+            Vector3 pNext = (i + 1 < nodesPerStrand) ? pts[i + 1] : pts[i];
+            Vector3 tangent = norm3({ pNext.x - pPrev.x, pNext.y - pPrev.y, pNext.z - pPrev.z });
+            Vector3 viewDir = norm3({ camPos.x - p.x, camPos.y - p.y, camPos.z - p.z });
+            Vector3 side = norm3(cross3(tangent, viewDir));
+            Vector3 normal = norm3(cross3(side, tangent));
+
+            float u = static_cast<float>(i) / static_cast<float>(nodesPerStrand - 1);
+            // 端はわずかに細く馴染ませる
+            float edgeTaper = 0.75f + 0.25f * std::sin(u * 3.14159265f);
+            float w = halfW * edgeTaper;
+
+            uint32_t idxL = base + i * 2;
+            uint32_t idxR = idxL + 1;
+            mappedVertices_[idxL].position = { p.x - side.x * w, p.y - side.y * w, p.z - side.z * w, 1.0f };
+            mappedVertices_[idxL].texcoord = { u, 0.0f };
+            mappedVertices_[idxL].normal   = normal;
+
+            mappedVertices_[idxR].position = { p.x + side.x * w, p.y + side.y * w, p.z + side.z * w, 1.0f };
+            mappedVertices_[idxR].texcoord = { u, 1.0f };
+            mappedVertices_[idxR].normal   = normal;
+        }
+    }
+}
+
 std::unique_ptr<Model> Model::CreateBoxModel(ID3D12Device* device) {
     std::unique_ptr<Model> model = std::make_unique<Model>();
     ModelData modelData;

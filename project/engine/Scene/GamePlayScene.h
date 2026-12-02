@@ -598,6 +598,34 @@ private:
     Microsoft::WRL::ComPtr<ID3D12Resource> enemyLightResource_;
     DirectionalLight* enemyLightData_ = nullptr;
     float enemyFlapTime_ = 0.0f;
+    bool introMiniSpiderVisible_[8] = { false };
+    Microsoft::WRL::ComPtr<ID3D12Resource> cocoonInnerTransformResource_;
+    TransformationMatrix* cocoonInnerTransformData_ = nullptr;
+    Microsoft::WRL::ComPtr<ID3D12Resource> cocoonOuterTransformResource_;
+    TransformationMatrix* cocoonOuterTransformData_ = nullptr;
+    bool isIntroCocoonVisible_ = false;
+    float introCocoonAlpha_ = 1.0f;
+    std::unique_ptr<Model> cocoonModel_;
+    static constexpr int kMaxVerletSilks = 24;
+    static constexpr int kSilkNodesPerStrand = 12;
+    struct VerletSilkStrand {
+        Vector3 pos[kSilkNodesPerStrand]{};
+        Vector3 prevPos[kSilkNodesPerStrand]{};
+        float restSegLen = 1.0f;
+        float thickness = 0.14f;
+        bool pinnedStart = true;
+        bool pinnedEnd = true;
+        bool active = false;
+    };
+    VerletSilkStrand verletSilks_[kMaxVerletSilks]{};
+    bool isVerletSilksInitialized_ = false;
+    std::unique_ptr<Model> silkRibbonModel_;
+    Microsoft::WRL::ComPtr<ID3D12Resource> silkRibbonTransformResource_;
+    TransformationMatrix* silkRibbonTransformData_ = nullptr;
+    Microsoft::WRL::ComPtr<ID3D12Resource> silkLightResource_;
+    DirectionalLight* silkLightData_ = nullptr;
+    Microsoft::WRL::ComPtr<ID3D12Resource> cocoonLightResource_;
+    DirectionalLight* cocoonLightData_ = nullptr;
     Vector4 floorCracks_[8] = {};
     int floorCrackWriteIdx_ = 0;
 
@@ -893,7 +921,7 @@ private:
     bool isOpeningIntro_ = true;          // ゲーム開始時の地球→ボス演出か、ボス戦突入時の再咆哮かを区別
 
     // ── ゲーム開始演出（地球 -> 日本 -> 東京の夜景 -> ステージ俯瞰 -> ボス登場演出）用 3Dモデル ──
-    static constexpr float kBossIntroTotalDuration = 13.6f;
+    static constexpr float kBossIntroTotalDuration = 17.6f;
     std::unique_ptr<Model> earthModel_;
     std::unique_ptr<Model> japanModel_;
     std::unique_ptr<Model> tokyoModel_;
