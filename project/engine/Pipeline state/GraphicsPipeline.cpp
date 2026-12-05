@@ -141,7 +141,7 @@ void GraphicsPipeline::Initialize(ID3D12Device* device) {
 			blendDesc.RenderTarget[0].DestBlend = D3D12_BLEND_INV_SRC_ALPHA;
 			blendDesc.RenderTarget[0].BlendOpAlpha = D3D12_BLEND_OP_ADD;
 			blendDesc.RenderTarget[0].SrcBlendAlpha = D3D12_BLEND_ONE;
-			blendDesc.RenderTarget[0].DestBlendAlpha = D3D12_BLEND_ZERO;
+			blendDesc.RenderTarget[0].DestBlendAlpha = D3D12_BLEND_INV_SRC_ALPHA;
 			break;
 		case kBlendModeAdd:
 			blendDesc.RenderTarget[0].BlendEnable = TRUE;
@@ -150,7 +150,7 @@ void GraphicsPipeline::Initialize(ID3D12Device* device) {
 			blendDesc.RenderTarget[0].DestBlend = D3D12_BLEND_ONE;
 			blendDesc.RenderTarget[0].BlendOpAlpha = D3D12_BLEND_OP_ADD;
 			blendDesc.RenderTarget[0].SrcBlendAlpha = D3D12_BLEND_ONE;
-			blendDesc.RenderTarget[0].DestBlendAlpha = D3D12_BLEND_ZERO;
+			blendDesc.RenderTarget[0].DestBlendAlpha = D3D12_BLEND_INV_SRC_ALPHA;
 			break;
 		case kBlendModeSubtract:
 			blendDesc.RenderTarget[0].BlendEnable = TRUE;
@@ -159,7 +159,7 @@ void GraphicsPipeline::Initialize(ID3D12Device* device) {
 			blendDesc.RenderTarget[0].DestBlend = D3D12_BLEND_ONE;
 			blendDesc.RenderTarget[0].BlendOpAlpha = D3D12_BLEND_OP_ADD;
 			blendDesc.RenderTarget[0].SrcBlendAlpha = D3D12_BLEND_ONE;
-			blendDesc.RenderTarget[0].DestBlendAlpha = D3D12_BLEND_ZERO;
+			blendDesc.RenderTarget[0].DestBlendAlpha = D3D12_BLEND_INV_SRC_ALPHA;
 			break;
 		case kBlendModeMultiply:
 			blendDesc.RenderTarget[0].BlendEnable = TRUE;
@@ -168,7 +168,7 @@ void GraphicsPipeline::Initialize(ID3D12Device* device) {
 			blendDesc.RenderTarget[0].DestBlend = D3D12_BLEND_SRC_COLOR;
 			blendDesc.RenderTarget[0].BlendOpAlpha = D3D12_BLEND_OP_ADD;
 			blendDesc.RenderTarget[0].SrcBlendAlpha = D3D12_BLEND_ONE;
-			blendDesc.RenderTarget[0].DestBlendAlpha = D3D12_BLEND_ZERO;
+			blendDesc.RenderTarget[0].DestBlendAlpha = D3D12_BLEND_INV_SRC_ALPHA;
 			break;
 		case kBlendModeAlphaClip: blendDesc.RenderTarget[0].BlendEnable = FALSE; break;
 		}
@@ -205,7 +205,7 @@ void GraphicsPipeline::Initialize(ID3D12Device* device) {
 		fwBlendDesc.RenderTarget[0].DestBlend = D3D12_BLEND_ONE;
 		fwBlendDesc.RenderTarget[0].BlendOpAlpha = D3D12_BLEND_OP_ADD;
 		fwBlendDesc.RenderTarget[0].SrcBlendAlpha = D3D12_BLEND_ONE;
-		fwBlendDesc.RenderTarget[0].DestBlendAlpha = D3D12_BLEND_ZERO;
+		fwBlendDesc.RenderTarget[0].DestBlendAlpha = D3D12_BLEND_INV_SRC_ALPHA;
 
 		D3D12_GRAPHICS_PIPELINE_STATE_DESC fwPsoDesc{};
 		fwPsoDesc.pRootSignature = rootSignature_.Get();
@@ -239,7 +239,7 @@ void GraphicsPipeline::Initialize(ID3D12Device* device) {
 		smokeBlendDesc.RenderTarget[0].DestBlend = D3D12_BLEND_INV_SRC_ALPHA;
 		smokeBlendDesc.RenderTarget[0].BlendOpAlpha = D3D12_BLEND_OP_ADD;
 		smokeBlendDesc.RenderTarget[0].SrcBlendAlpha = D3D12_BLEND_ONE;
-		smokeBlendDesc.RenderTarget[0].DestBlendAlpha = D3D12_BLEND_ZERO;
+		smokeBlendDesc.RenderTarget[0].DestBlendAlpha = D3D12_BLEND_INV_SRC_ALPHA;
 
 		D3D12_GRAPHICS_PIPELINE_STATE_DESC smokePsoDesc{};
 		smokePsoDesc.pRootSignature = rootSignature_.Get();
@@ -424,7 +424,7 @@ void GraphicsPipeline::Initialize(ID3D12Device* device) {
 	obj3dBlendDesc.RenderTarget[0].DestBlend = D3D12_BLEND_INV_SRC_ALPHA;
 	obj3dBlendDesc.RenderTarget[0].BlendOpAlpha = D3D12_BLEND_OP_ADD;
 	obj3dBlendDesc.RenderTarget[0].SrcBlendAlpha = D3D12_BLEND_ONE;
-	obj3dBlendDesc.RenderTarget[0].DestBlendAlpha = D3D12_BLEND_ZERO;
+	obj3dBlendDesc.RenderTarget[0].DestBlendAlpha = D3D12_BLEND_INV_SRC_ALPHA;
 	obj3dPsoDesc.BlendState = obj3dBlendDesc;
 
 	hr = device->CreateGraphicsPipelineState(&obj3dPsoDesc, IID_PPV_ARGS(&object3dBlendNormalPipelineState_));
@@ -767,7 +767,7 @@ void GraphicsPipeline::Initialize(ID3D12Device* device) {
 		normalBlendDesc.RenderTarget[0].DestBlend = D3D12_BLEND_INV_SRC_ALPHA;
 		normalBlendDesc.RenderTarget[0].BlendOpAlpha = D3D12_BLEND_OP_ADD;
 		normalBlendDesc.RenderTarget[0].SrcBlendAlpha = D3D12_BLEND_ONE;
-		normalBlendDesc.RenderTarget[0].DestBlendAlpha = D3D12_BLEND_ZERO;
+		normalBlendDesc.RenderTarget[0].DestBlendAlpha = D3D12_BLEND_INV_SRC_ALPHA;
 		gpuParticlePsoDesc.BlendState = normalBlendDesc;
 	}
 
@@ -1149,7 +1149,7 @@ void GraphicsPipeline::Initialize(ID3D12Device* device) {
 	spriteBlendDesc.RenderTarget[0].DestBlend = D3D12_BLEND_INV_SRC_ALPHA;
 	spriteBlendDesc.RenderTarget[0].BlendOpAlpha = D3D12_BLEND_OP_ADD;
 	spriteBlendDesc.RenderTarget[0].SrcBlendAlpha = D3D12_BLEND_ONE;
-	spriteBlendDesc.RenderTarget[0].DestBlendAlpha = D3D12_BLEND_ZERO;
+	spriteBlendDesc.RenderTarget[0].DestBlendAlpha = D3D12_BLEND_INV_SRC_ALPHA;
 	spritePsoDesc.BlendState = spriteBlendDesc;
 
 	// 背面カリングは行わない

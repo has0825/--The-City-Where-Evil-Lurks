@@ -518,6 +518,7 @@ private:
 
     // エイムアシスト用：プレイヤーのレール相対空間(Right, Up, Forward)で補間されるレティクル位置
     Vector3 aimReticlePos_ = { 0.0f, 0.0f, 120.0f };
+    Vector4 aimReticleColor_ = { 1.0f, 1.0f, 1.0f, 1.0f };
 
     // ブーストRadialBlur用
     bool isBoosting_ = false;                  // ブースト動作中フラグ
@@ -752,6 +753,10 @@ private:
     bool isDemoMode_ = false;                 // デモモードフラグ
     bool isTitleMode_ = false;                // タイトル背景モードフラグ
     bool isTitleTransitioning_ = false;       // タイトル遷移演出フラグ
+    Vector3 titleCamFocus_ = { 0.0f, 0.0f, 0.0f }; // タイトル空撮カメラの現在注視点
+    bool isTitleCamFocusInit_ = false;        // タイトル空撮カメラ注視点の初期化済みフラグ
+    bool bossLegWasAerial_[8] = { false };    // 前フレームで各脚が空中ステップ中だったか（接地瞬間の地割れ発生用）
+    float titleBossBaseLiftY_ = 0.0f;         // 接地補正による上下の弾みを防ぐための安定した基準持ち上げ量
     Vector3 transitionStartCamPos_ = { 0.0f, 0.0f, 0.0f }; // 遷移開始時のカメラ座標
     Vector3 transitionStartCamRot_ = { 0.0f, 0.0f, 0.0f }; // 遷移開始時のカメラ回転
     float titleTransitionTimer_ = 0.0f;             // タイトル遷移アングル補間タイマー
@@ -934,4 +939,109 @@ private:
     float earthAlpha_ = 0.0f;
     float japanAlpha_ = 0.0f;
     float tokyoAlpha_ = 0.0f;
+
+    // ── ロックオンモード（戦闘機コックピット視点＆マルチロックオン一斉撃破）用 ──
+    static constexpr float kLockOnMaxDuration = 5.0f;       // ロックオンモード最大持続時間（5秒）
+    static constexpr float kLockOnCooldownDuration = 15.0f; // 終了後のクールタイム（15秒）
+    static constexpr int   kMaxLockOnTargets = 16;          // 最大同時ロック数
+    static constexpr int   kNumBossLockOnNodes = 5;         // ボス戦時にランダム出現する繋げる弱点箇所数
+
+    struct LockOnTarget {
+        bool isBoss = false;
+        int enemyIndex = -1;
+        int bossNodeIndex = -1;                    // ボス上のどのランダム弱点ノードか (0～4)
+        Vector3 bossOffset = { 0.0f, 0.0f, 0.0f }; // ボス上のロック位置オフセット
+        float lockAnimTimer = 0.0f;
+    };
+
+    struct BossLockOnNode {
+        Vector3 localOffset = { 0.0f, 0.0f, 0.0f }; // ボス中心からのオフセット (Right, Up, Forward成分)
+        bool isLocked = false;
+        float pulsePhase = 0.0f;
+    };
+    BossLockOnNode bossLockOnNodes_[kNumBossLockOnNodes]{};
+    bool hasBossLockOnNodes_ = false;
+    std::unique_ptr<Sprite> bossNodeHintSprites_[kNumBossLockOnNodes]; // 未ロック弱点ノードの表示マーカー
+
+    bool isLockOnMode_ = false;
+    bool isLockOnDragging_ = false;            // ロックオンモード中に左クリック長押しで敵を繋いでいるか
+    float lockOnTimer_ = 0.0f;                 // ロックオン経過時間 (0.0 ～ 5.0秒)
+    float lockOnCooldownTimer_ = 0.0f;         // クールタイム残り時間 (15.0 ～ 0.0秒)
+    float lockOnCockpitBlend_ = 0.0f;          // コックピット視点カメラ補間率 (0.0=通常, 1.0=戦闘機視点)
+    std::vector<LockOnTarget> lockOnTargets_;  // 繋げたロックオン対象リスト
+    float lockOnBossReLockTimer_ = 0.0f;       // ボス連続ロック間隔タイマー
+    Vector2 lockOnCursorScreenPos_ = { 0.0f, 0.0f }; // 最後に計算したマウスカーソルのスプライト座標系位置
+
+    // コンボ演出・連鎖爆破（チェインフィニッシュ）用
+    float lockOnComboPopTimer_ = 1.0f;         // ロック追加時のバウンド＆残像タイマー
+    float lockOnComboFinishTimer_ = 0.0f;      // 一斉撃破後のコンボ余韻表示タイマー (0より大きい間表示)
+    int   lockOnComboFinishCount_ = 0;         // フィニッシュ時の最終コンボ数
+    struct LockOnBarrageItem {
+        bool isBoss = false;
+        int enemyIndex = -1;
+        Vector3 bossOffset = { 0.0f, 0.0f, 0.0f };
+        Vector3 prevWorldPos = { 0.0f, 0.0f, 0.0f };
+        bool hasPrevPos = false;
+        float delayTimer = 0.0f;
+        int chainOrder = 0;
+        float bossDamage = 25.0f;
+    };
+    std::vector<LockOnBarrageItem> lockOnBarrageQueue_; // 0.055秒間隔で連鎖爆破させるキュー
+
+    // ロックオンHUD・コックピット枠・接続ライン・マーカー・コンボ数字描画用スプライト
+    std::unique_ptr<Sprite> lockOnHudSprites_[48];
+    std::unique_ptr<Sprite> lockOnMarkerSprites_[kMaxLockOnTargets];
+    std::unique_ptr<Sprite> lockOnInnerDiamondSprites_[kMaxLockOnTargets]; // 内側逆回転ひし形ロック枠
+    std::unique_ptr<Sprite> lockOnBracketSprites_[kMaxLockOnTargets][4];   // 四隅から挟み込むロックオン爪
+    std::unique_ptr<Sprite> lockOnRippleSprites_[kMaxLockOnTargets];       // ロック瞬間の衝撃波リング
+    std::unique_ptr<Sprite> lockOnOrderNumSprites_[kMaxLockOnTargets][2];  // 各敵横の順番数字 (10の位, 1の位)
+    std::unique_ptr<Sprite> lockOnLineSprites_[kMaxLockOnTargets + 1];     // 接続ライン（内側コア）
+    std::unique_ptr<Sprite> lockOnLineGlowSprites_[kMaxLockOnTargets + 1]; // 接続ライン（外側ネオングロー）
+    std::unique_ptr<Sprite> lockOnPulseSprites_[kMaxLockOnTargets];        // ライン上を駆け抜ける光球パルス
+    std::unique_ptr<Sprite> lockOnComboDigitSprites_[2];                   // 大コンボ数字 (10の位, 1の位)
+    std::unique_ptr<Sprite> lockOnComboGhostSprites_[2];                   // 大コンボ数字の残像ゴースト
+
+    // ── 画面右端のプレイヤー操作ガイドUI用 ──
+    float controlUiTime_ = 0.0f;
+    Vector2 prevMousePosForUi_ = { 0.0f, 0.0f };
+    Vector2 controlUiMouseOffset_ = { 0.0f, 0.0f };
+    float controlUiClickAnim_ = 1.0f;
+    std::unique_ptr<Sprite> controlUiPanelBg_;
+    std::unique_ptr<Sprite> controlUiPanelBorders_[4];
+    std::unique_ptr<Sprite> controlUiDividers_[4];
+    std::unique_ptr<Sprite> controlUiKeyW_;
+    std::unique_ptr<Sprite> controlUiKeyA_;
+    std::unique_ptr<Sprite> controlUiKeyS_;
+    std::unique_ptr<Sprite> controlUiKeyD_;
+    std::unique_ptr<Sprite> controlUiLabelMove_;
+    std::unique_ptr<Sprite> controlUiAimMouse_;
+    std::unique_ptr<Sprite> controlUiAimArrows_;
+    std::unique_ptr<Sprite> controlUiLabelAim_;
+    std::unique_ptr<Sprite> controlUiShotMouse_;
+    std::unique_ptr<Sprite> controlUiShotLClick_;
+    std::unique_ptr<Sprite> controlUiShotRipple_;
+    std::unique_ptr<Sprite> controlUiLabelShot_;
+    std::unique_ptr<Sprite> controlUiKeyQ_;
+    std::unique_ptr<Sprite> controlUiLabelLockOn_;
+    std::unique_ptr<Sprite> controlUiKeyShift_;
+    std::unique_ptr<Sprite> controlUiLabelBoost_;
+    std::unique_ptr<Sprite> lockOnCtLabelSprite_;
+    std::unique_ptr<Sprite> lockOnReadyLabelSprite_;
+    std::unique_ptr<Sprite> lockOnCtDigitSprites_[2];
+    std::unique_ptr<Sprite> aimReticle2DSprite_; // ボスや敵に隠れない最前面2D照準レティクル
+
+    // ── プレイヤー死亡演出＆テレビ砂嵐トランジション用（通常戦・ボス戦共通） ──
+    bool isPlayerDeathSequence_ = false;
+    float playerDeathTimer_ = 0.0f;
+    Vector3 playerDeathPos_ = { 0.0f, 0.0f, 0.0f };
+    Vector3 playerDeathVel_ = { 0.0f, 0.0f, 0.0f };
+    Vector3 playerDeathRot_ = { 0.0f, 0.0f, 0.0f };
+    bool hasPlayerDeathBigExplosion_ = false;
+    static constexpr float kPlayerDeathCrashDuration = 1.9f;  // 墜落・爆散演出時間
+    static constexpr float kPlayerDeathStaticDuration = 1.6f; // 徐々に砂嵐が強まって画面を覆う時間
+
+    // ロックオンした敵を一斉撃破してモードを終了（15秒クールタイム開始）
+    void ExecuteLockOnBarrage(const Vector3& fighterWorldPos, const Vector3& playerRailRight, const Vector3& playerRailUp);
+    // 連鎖爆破キューの毎フレーム更新
+    void UpdateLockOnBarrageQueue(float deltaTime, const Vector3& fighterWorldPos, const Vector3& playerRailRight, const Vector3& playerRailUp);
 };

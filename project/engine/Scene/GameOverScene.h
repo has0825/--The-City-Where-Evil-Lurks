@@ -7,6 +7,7 @@
 #include "D3D12Util.h"
 #include "DataTypes.h"
 #include "Sprite.h"
+#include "PostProcess.h"
 #include <memory>
 #include <wrl.h>
 
@@ -80,4 +81,20 @@ private:
     float transitionTimer_ = 0.0f;
     float animTimer_ = 0.0f;
     const float kTransitionTime = 1.0f;
+
+    // ── テレビ砂嵐（TV Static）から徐々に明けてGameOver画面になる演出用 ──
+    struct RandomParameter {
+        float time;
+        float noiseScale;
+        float noiseStrength;
+        float isColorNoise;
+        float isMultiplyNoise;
+        float padding[3];
+    };
+    std::unique_ptr<PostProcess> postProcess_;
+    Microsoft::WRL::ComPtr<ID3D12Resource> randomParamResource_;
+    RandomParameter* randomParamData_ = nullptr;
+    float staticClearTimer_ = 0.0f;
+    float staticNoiseTime_ = 0.0f;
+    static constexpr float kStaticClearDuration = 1.65f; // 1.65秒かけて砂嵐が徐々に晴れる
 };

@@ -3,6 +3,7 @@
 #define DIRECTINPUT_VERSION 0x0800 // DirectInputのバージョン指定
 #include <dinput.h>
 #include <cstdint>
+#include "MathTypes.h"
 
 // 前方宣言
 class WinApp;
@@ -63,10 +64,13 @@ public:
     bool IsKeyReleased(uint8_t keyCode);
 
     // ===========================================
-    // ★追加: マウスボタンが押されているか判定
+    // ★追加: マウスボタン・座標の判定
     // buttonNumber: 0=左クリック, 1=右クリック, 2=中クリック
     // ===========================================
     bool IsMousePressed(int buttonNumber);
+    bool IsMouseTriggered(int buttonNumber);
+    bool IsMouseReleased(int buttonNumber);
+    Vector2 GetMousePosition() const { return mousePos_; }
     int32_t GetWheelDelta() const { return wheelDelta_; }
 
 private:
@@ -88,6 +92,11 @@ private:
     BYTE keys_[256] = {};
     // 前のフレームのキー入力状態 (トリガー判定用)
     BYTE prevKeys_[256] = {};
+    // マウスボタンの入力状態 (0:左, 1:右, 2:中)
+    bool mouseButtons_[3] = {};
+    bool prevMouseButtons_[3] = {};
+    // マウスのウィンドウ内クライアント座標
+    Vector2 mousePos_ = { 0.0f, 0.0f };
     // マウスホイールのデルタ値
     int32_t wheelDelta_ = 0;
     // 前回デバイス入力を正常取得できたかどうかのフラグ

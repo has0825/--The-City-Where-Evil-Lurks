@@ -1804,6 +1804,85 @@ void GamePlayScene::Initialize() {
         cornerSpeedLineSprites_[i] = Sprite::Create("human/white.png", { 0.0f, 0.0f });
     }
 
+    // ── ロックオンモード用HUD・マーカー・接続ライン・コンボ数字スプライトの生成と状態初期化 ──
+    for (int d = 0; d < 10; ++d) {
+        TextureManager::GetInstance()->LoadTexture("number/" + std::to_string(d) + ".png");
+        TextureManager::GetInstance()->LoadTexture("number/big" + std::to_string(d) + ".png");
+    }
+    for (int i = 0; i < 48; ++i) {
+        lockOnHudSprites_[i] = Sprite::Create("human/white.png", { 0.0f, 0.0f });
+    }
+    for (int i = 0; i < kMaxLockOnTargets; ++i) {
+        lockOnMarkerSprites_[i] = Sprite::Create("aiming.png", { 0.0f, 0.0f });
+        lockOnInnerDiamondSprites_[i] = Sprite::Create("ui/lock_diamond.png", { 0.0f, 0.0f });
+        for (int c = 0; c < 4; ++c) {
+            lockOnBracketSprites_[i][c] = Sprite::Create("ui/lock_bracket.png", { 0.0f, 0.0f });
+        }
+        lockOnRippleSprites_[i] = Sprite::Create("circle2.png", { 0.0f, 0.0f });
+        lockOnPulseSprites_[i]  = Sprite::Create("circle2.png", { 0.0f, 0.0f });
+        lockOnOrderNumSprites_[i][0] = Sprite::Create("number/0.png", { 0.0f, 0.0f });
+        lockOnOrderNumSprites_[i][1] = Sprite::Create("number/0.png", { 0.0f, 0.0f });
+    }
+    for (int i = 0; i < kMaxLockOnTargets + 1; ++i) {
+        lockOnLineSprites_[i]     = Sprite::Create("human/white.png", { 0.0f, 0.0f });
+        lockOnLineGlowSprites_[i] = Sprite::Create("human/white.png", { 0.0f, 0.0f });
+    }
+    for (int i = 0; i < 2; ++i) {
+        lockOnComboDigitSprites_[i] = Sprite::Create("number/big0.png", { 0.0f, 0.0f });
+        lockOnComboGhostSprites_[i] = Sprite::Create("number/big0.png", { 0.0f, 0.0f });
+    }
+
+    // ── 画面右端のプレイヤー操作ガイドUIスプライト生成 ──
+    controlUiPanelBg_ = Sprite::Create("human/white.png", { 0.0f, 0.0f });
+    for (int i = 0; i < 4; ++i) {
+        controlUiPanelBorders_[i] = Sprite::Create("human/white.png", { 0.0f, 0.0f });
+        controlUiDividers_[i]     = Sprite::Create("human/white.png", { 0.0f, 0.0f });
+    }
+    controlUiKeyW_       = Sprite::Create("ui/key_w.png", { 0.0f, 0.0f });
+    controlUiKeyA_       = Sprite::Create("ui/key_a.png", { 0.0f, 0.0f });
+    controlUiKeyS_       = Sprite::Create("ui/key_s.png", { 0.0f, 0.0f });
+    controlUiKeyD_       = Sprite::Create("ui/key_d.png", { 0.0f, 0.0f });
+    controlUiLabelMove_  = Sprite::Create("ui/label_move.png", { 0.0f, 0.0f });
+    controlUiAimMouse_   = Sprite::Create("ui/mouse_body.png", { 0.0f, 0.0f });
+    controlUiAimArrows_  = Sprite::Create("ui/mouse_arrows.png", { 0.0f, 0.0f });
+    controlUiLabelAim_   = Sprite::Create("ui/label_aim.png", { 0.0f, 0.0f });
+    controlUiShotMouse_  = Sprite::Create("ui/mouse_body.png", { 0.0f, 0.0f });
+    controlUiShotLClick_ = Sprite::Create("ui/mouse_lclick.png", { 0.0f, 0.0f });
+    controlUiShotRipple_ = Sprite::Create("circle2.png", { 0.0f, 0.0f });
+    controlUiLabelShot_  = Sprite::Create("ui/label_shot.png", { 0.0f, 0.0f });
+    controlUiKeyQ_       = Sprite::Create("ui/key_q.png", { 0.0f, 0.0f });
+    controlUiLabelLockOn_= Sprite::Create("ui/label_lockon.png", { 0.0f, 0.0f });
+    controlUiKeyShift_   = Sprite::Create("ui/key_shift.png", { 0.0f, 0.0f });
+    controlUiLabelBoost_ = Sprite::Create("ui/label_boost.png", { 0.0f, 0.0f });
+    lockOnCtLabelSprite_    = Sprite::Create("ui/label_lockon_ct.png", { 0.0f, 0.0f });
+    lockOnReadyLabelSprite_ = Sprite::Create("ui/label_lockon_ready.png", { 0.0f, 0.0f });
+    lockOnCtDigitSprites_[0] = Sprite::Create("number/0.png", { 0.0f, 0.0f });
+    lockOnCtDigitSprites_[1] = Sprite::Create("number/0.png", { 0.0f, 0.0f });
+    aimReticle2DSprite_ = Sprite::Create("aiming.png", { 0.0f, 0.0f });
+    isPlayerDeathSequence_ = false;
+    playerDeathTimer_ = 0.0f;
+    hasPlayerDeathBigExplosion_ = false;
+    for (int i = 0; i < kNumBossLockOnNodes; ++i) {
+        bossNodeHintSprites_[i] = Sprite::Create("ui/lock_diamond.png", { 0.0f, 0.0f });
+        bossLockOnNodes_[i] = {};
+    }
+    hasBossLockOnNodes_ = false;
+    controlUiTime_ = 0.0f;
+    prevMousePosForUi_ = { 0.0f, 0.0f };
+    controlUiMouseOffset_ = { 0.0f, 0.0f };
+    controlUiClickAnim_ = 1.0f;
+    isLockOnMode_ = false;
+    isLockOnDragging_ = false;
+    lockOnTimer_ = 0.0f;
+    lockOnCooldownTimer_ = 0.0f;
+    lockOnCockpitBlend_ = 0.0f;
+    lockOnTargets_.clear();
+    lockOnBossReLockTimer_ = 0.0f;
+    lockOnComboPopTimer_ = 1.0f;
+    lockOnComboFinishTimer_ = 0.0f;
+    lockOnComboFinishCount_ = 0;
+    lockOnBarrageQueue_.clear();
+
     // ── ルート上の曲がり角（A / D 長押し選択ポイント）の自動検出 ──
     corners_.clear();
     cornerState_ = CornerTurnState::kNone;
@@ -1970,6 +2049,8 @@ void GamePlayScene::StartPhaseIntro(int phaseNum) {
 }
 
 void GamePlayScene::Finalize() {
+    // シーン終了時はOSのマウスカーソル表示を必ず元に戻す
+    WinApp::GetInstance()->SetCursorVisible(true);
     if (audio_) {
         audio_->Finalize();
     }
@@ -1977,6 +2058,14 @@ void GamePlayScene::Finalize() {
 
 void GamePlayScene::Update() {
     float kDeltaTime = 1.0f / 60.0f;
+
+    // ゲームプレイ画面中（非タイトル・戦闘機モード・非ImGui操作中）はOSのマウスカーソルを非表示にする
+    bool isImGuiCapturingMouse = false;
+#ifdef USE_IMGUI
+    isImGuiCapturingMouse = ImGui::GetIO().WantCaptureMouse;
+#endif
+    bool shouldHideCursor = !isTitleMode_ && (sceneMode_ == SceneMode::kFighter) && !isImGuiCapturingMouse;
+    WinApp::GetInstance()->SetCursorVisible(!shouldHideCursor);
 
     if (isDemoMode_) {
         UpdateDemo(kDeltaTime);
@@ -2066,7 +2155,7 @@ void GamePlayScene::Update() {
             randomParamData_->isMultiplyNoise = false;
         }
     } else {
-        if (activePostProcess_ == kRandom) {
+        if (activePostProcess_ == kRandom && !isPlayerDeathSequence_) {
             activePostProcess_ = kNone;
         }
     }
@@ -2459,9 +2548,120 @@ void GamePlayScene::Update() {
         }
     }
     
-    if (playerHP_ <= 0.0f && !isTitleMode_) {
-        SceneManager::GetInstance()->ChangeScene("GAMEOVER");
-        return;
+    // ── プレイヤー死亡演出（通常戦・ボス戦共通）→ 墜落・爆散 → テレビ砂嵐 → GameOver遷移 ──
+    if (playerHP_ <= 0.0f && !isTitleMode_ && !isPlayerDeathSequence_ && !isBossDefeatedSequence_) {
+        isPlayerDeathSequence_ = true;
+        playerDeathTimer_ = 0.0f;
+        hasPlayerDeathBigExplosion_ = false;
+
+        // ロックオン・ブースト・曲がり角等を安全に終了
+        isLockOnMode_ = false;
+        isLockOnDragging_ = false;
+        hasBossLockOnNodes_ = false;
+        lockOnTargets_.clear();
+        isBoosting_ = false;
+        isBarrelRolling_ = false;
+        boostBlurWidth_ = 0.0f;
+        useRadialBlur_ = false;
+        blurIntensity_ = 0.0f;
+
+        // 現在の自機ワールド座標と進行方向から墜落初速を設定
+        Vector3 pRailDir = GetRailDirection(fighterWorldZ_);
+        Vector3 pRailRight = CalculateRailRight(pRailDir);
+        Vector3 pRailUp = CalculateRailUp(pRailDir, pRailRight);
+        if (fighterTransformData_) {
+            playerDeathPos_ = {
+                fighterTransformData_->World.m[3][0],
+                fighterTransformData_->World.m[3][1],
+                fighterTransformData_->World.m[3][2]
+            };
+        } else {
+            playerDeathPos_ = Add(GetRailPosition(fighterWorldZ_), Scale(pRailUp, 17.0f));
+        }
+        playerDeathVel_ = Add(Scale(pRailDir, 42.0f), Add(Scale(pRailRight, 10.0f), Scale(pRailUp, -4.0f)));
+        playerDeathRot_ = { 0.0f, 0.0f, 0.0f };
+
+        // 撃墜瞬間の爆発＆黒煙＆強烈シェイク＆赤フラッシュ
+        if (particleManager_) {
+            particleManager_->EmitMultiLayerExplosion(playerDeathPos_, 1.55f);
+            particleManager_->EmitBossSmoke(playerDeathPos_, 6);
+            particleManager_->EmitCustomSparks(playerDeathPos_, 115.0f, 28, { 1.0f, 0.45f, 0.12f }, 0.6f);
+        }
+        cameraShakeTimer_ = 0.45f;
+        cameraShakeTimeMax_ = 0.45f;
+        cameraShakeIntensity_ = 4.2f;
+        activeShakeIntensity_ = 4.2f;
+        if (useImpactFlash_) {
+            flashAlpha_ = 0.42f;
+            flashColor_ = { 1.0f, 0.18f, 0.12f, 1.0f };
+        }
+        PlaySE(jumpSE_, false, 1.6f);
+    }
+
+    if (isPlayerDeathSequence_) {
+        playerDeathTimer_ += kDeltaTime;
+
+        // 1. 墜落・キリもみ回転＆連続爆発フェーズ (0.0s ～ 2.0s)
+        if (!hasPlayerDeathBigExplosion_) {
+            playerDeathVel_.y -= 28.0f * kDeltaTime; // 重力で墜落
+            playerDeathPos_ = Add(playerDeathPos_, Scale(playerDeathVel_, kDeltaTime));
+            if (playerDeathPos_.y < kFloorY + 2.5f) {
+                playerDeathPos_.y = kFloorY + 2.5f;
+            }
+            playerDeathRot_.z += 11.5f * kDeltaTime; // 高速キリもみロール
+            playerDeathRot_.x += 2.8f * kDeltaTime;  // 機首が下へ突っ込む
+
+            // 墜落中の連続小爆発・黒煙・火花
+            if (particleManager_ && static_cast<int>(playerDeathTimer_ * 60.0f) % 6 == 0) {
+                particleManager_->EmitBossSmoke(playerDeathPos_, 2);
+                particleManager_->EmitCustomSparks(playerDeathPos_, 75.0f, 10, { 1.0f, 0.55f, 0.15f }, 0.8f);
+            }
+            if (particleManager_ && static_cast<int>(playerDeathTimer_ * 60.0f) % 18 == 9) {
+                particleManager_->EmitMultiLayerExplosion(playerDeathPos_, 0.95f);
+                PlaySE(jumpSE_, false, 0.9f);
+            }
+
+            // 1.35秒または地面激突で大爆発して機体爆散！
+            if (playerDeathTimer_ >= 1.35f || playerDeathPos_.y <= kFloorY + 2.6f) {
+                hasPlayerDeathBigExplosion_ = true;
+                if (particleManager_) {
+                    particleManager_->EmitMultiLayerExplosion(playerDeathPos_, 2.5f);
+                    particleManager_->EmitMegaRing(playerDeathPos_, { 1.0f, 0.35f, 0.12f });
+                    particleManager_->EmitBossSmoke(playerDeathPos_, 14);
+                    particleManager_->EmitCustomSparks(playerDeathPos_, 160.0f, 45, { 1.0f, 0.72f, 0.20f }, 0.7f);
+                }
+                cameraShakeTimer_ = 0.65f;
+                cameraShakeTimeMax_ = 0.65f;
+                cameraShakeIntensity_ = 6.0f;
+                activeShakeIntensity_ = 6.0f;
+                if (useImpactFlash_) {
+                    flashAlpha_ = 0.65f;
+                    flashColor_ = { 1.0f, 0.85f, 0.65f, 1.0f };
+                }
+                PlaySE(jumpSE_, false, 1.8f);
+            }
+        }
+
+        // 2. テレビの砂嵐（TV Static）フェーズ (2.0s ～ 3.0s)
+        if (playerDeathTimer_ >= kPlayerDeathCrashDuration) {
+            float staticT = std::clamp((playerDeathTimer_ - kPlayerDeathCrashDuration) / kPlayerDeathStaticDuration, 0.0f, 1.0f);
+            float staticEase = staticT * staticT * (3.0f - 2.0f * staticT);
+            activePostProcess_ = kRandom;
+            randomEffectTime_ += kDeltaTime * 2.5f;
+            if (randomParamData_) {
+                randomParamData_->time = randomEffectTime_;
+                randomParamData_->noiseScale = 420.0f;
+                randomParamData_->noiseStrength = staticEase; // 0.0 → 1.0 で画面全体が砂嵐に包まれる
+                randomParamData_->isColorNoise = 0.0f;        // モノクロTV砂嵐
+                randomParamData_->isMultiplyNoise = 0.0f;
+            }
+        }
+
+        // 3. 砂嵐が画面を完全に覆ったら GameOver シーンへシームレス遷移
+        if (playerDeathTimer_ >= kPlayerDeathCrashDuration + kPlayerDeathStaticDuration) {
+            SceneManager::GetInstance()->ChangeScene("GAMEOVER");
+            return;
+        }
     }
 
     // HPVisualの補間更新（滑らかなHPバー減少用）
@@ -2875,13 +3075,13 @@ void GamePlayScene::Update() {
     }
 
     // ボスの足アニメーション時間更新（最初からステージ上にいるため常時更新、撃破演出中は停止）
-    if (!isTitleMode_ && !isBossDefeatedSequence_) {
+    if (!isBossDefeatedSequence_) {
         bossTime_ += kDeltaTime * bossLegSwingSpeed_;
 
-        // ── ボス通過痕（足元の土煙＆地面のひび割れ刻み込み）演出 ──
-        if (currentPhase_ == GamePhase::kBossFight && bossAppearanceTimer_ <= 0.0f) {
+        // ── ボス通過痕（足元の土煙＆地面のひび割れ刻み込み：タイトル時は前足接地タイミングで爪先直下に生成するため本編のみ） ──
+        if (!isTitleMode_ && currentPhase_ == GamePhase::kBossFight && bossAppearanceTimer_ <= 0.0f) {
             bossStepCrackTimer_ += kDeltaTime;
-            if (bossStepCrackTimer_ >= 0.18f) { // 0.18秒周期で左右の足元に土煙とひび割れを生成
+            if (bossStepCrackTimer_ >= 0.18f) {
                 bossStepCrackTimer_ = 0.0f;
                 Vector3 bossPos = GetBossPosition(0.0f);
                 int li = floorCrackWriteIdx_ % 8;
@@ -3516,8 +3716,8 @@ void GamePlayScene::Update() {
             }
         }
 
-        // ── 1. プレイヤーのワールドZ座標を自律前進（ボス登場演出中はその場で静止、曲がり角演出中は専用速度で進行） ──────────────────
-        if (!isWaitingForTransition && !isBossIntroCam && !isBossDefeatedSequence_) {
+        // ── 1. プレイヤーのワールドZ座標を自律前進（ボス登場演出中・死亡演出中はその場で静止、曲がり角演出中は専用速度で進行） ──────────────────
+        if (!isWaitingForTransition && !isBossIntroCam && !isBossDefeatedSequence_ && !isPlayerDeathSequence_) {
             if (cornerState_ == CornerTurnState::kPromptAndHold && activeCornerIndex_ >= 0) {
                 // 角の手前（cornerS - 20m）までゆっくり減速接近しながらA/D長押しを待つ
                 float stopS = corners_[activeCornerIndex_].cornerS - 20.0f;
@@ -3530,7 +3730,8 @@ void GamePlayScene::Update() {
             } else if (cornerState_ == CornerTurnState::kTurningWrong) {
                 // 間違えたルート選択時は正解レール(fighterWorldZ_)を進めず、下で別方向へ移動させる
             } else {
-                fighterWorldZ_ += boostForwardSpeed_ * kDeltaTime;
+                float speedScale = isLockOnMode_ ? 0.45f : 1.0f;
+                fighterWorldZ_ += boostForwardSpeed_ * speedScale * kDeltaTime;
             }
         }
 
@@ -3605,19 +3806,8 @@ void GamePlayScene::Update() {
             float localTime = 0.0f;
             bool isCut = false;
             if (isTitleMode_) {
-                int numAngles = 4;
-                float angleDuration = 6.0f;
-                currentAngleIndex = static_cast<int>(randomEffectTime_ / angleDuration) % numAngles;
-                localTime = std::fmod(randomEffectTime_, angleDuration);
-
-                static int lastAngleIndex = -1;
-                isCut = (currentAngleIndex != lastAngleIndex);
-                lastAngleIndex = currentAngleIndex;
-
-                // アングル切り替えの瞬間、プレイヤーのZ座標をリセットしてループさせる（ビルや道路の消失を防ぐ）
-                if (isCut && !isTitleTransitioning_) {
-                    fighterWorldZ_ = 100.0f;
-                }
+                // タイトル画面：最初の十字路(S=300m)の中心付近を基準に固定
+                fighterWorldZ_ = 300.0f - bossZOffset_;
             }
 
             // ── プレイヤーのワールド座標（Z はfighterWorldZ_を直接使う。間違えたルート選択時は別方向へ進む）──
@@ -3682,41 +3872,20 @@ void GamePlayScene::Update() {
 
                     camTrans.rotate.z = std::lerp(transitionStartCamRot_.z, 0.0f, t);
                 } else {
-                    // ── タイトル画面専用シネマティックカメラワーク ──
-                    Vector3 targetCamPos = { 0,0,0 };
-                    Vector3 cameraTarget = { 0,0,0 };
+                    // ── タイトル画面専用：十字路前の固定カメラ（十字路をボスや雑魚敵が横切る様子を映す） ──
+                    Vector3 juziroPos = GetRailPosition(300.0f);
+                    Vector3 juziroDir = GetRailDirection(300.0f);
+                    Vector3 juziroRight = CalculateRailRight(juziroDir);
 
-                if (currentAngleIndex == 0) {
-                    // アングル1: 右斜め後ろの近い低い位置から見上げる（自機を画面中央〜やや下に大きく映す）
-                    targetCamPos = Add(playerRailPos, Add(Scale(playerRailRight, 15.0f), Add(Scale(playerRailDir, -26.0f), Scale(playerRailUp, 9.5f))));
-                    cameraTarget = Add(fighterWorldPos, Scale(playerRailUp, 5.2f));
-                }
-                else if (currentAngleIndex == 1) {
-                    // アングル2: 正面斜め前クローズアップ（自機を近くでダイナミックに捉えつつ上部にタイトル空間を確保）
-                    targetCamPos = Add(playerRailPos, Add(Scale(playerRailRight, -9.0f), Add(Scale(playerRailDir, 28.0f), Scale(playerRailUp, 19.5f))));
-                    cameraTarget = Add(fighterWorldPos, Scale(playerRailUp, 4.5f));
-                }
-                else if (currentAngleIndex == 2) {
-                    // アングル3: 後方斜め上からの近接ダイナミック旋回（遠すぎず自機がはっきり見える距離に調整）
-                    float angle = localTime * 0.25f - 0.5f;
-                    Vector3 offset = Add(Scale(playerRailDir, -32.0f), Scale(playerRailRight, std::sin(angle) * 20.0f));
-                    targetCamPos = Add(playerRailPos, Add(offset, Scale(playerRailUp, 27.0f)));
-                    cameraTarget = Add(fighterWorldPos, Add(Scale(playerRailDir, 6.0f), Scale(playerRailUp, 4.2f)));
-                }
-                else {
-                    // アングル4: サイド近接並走カメラ（真横〜斜め横の至近距離で自機を大きく流し撮り）
-                    float forwardOffset = (localTime - 3.0f) * 4.2f;
-                    targetCamPos = Add(playerRailPos, Add(Scale(playerRailDir, forwardOffset), Add(Scale(playerRailRight, -26.0f), Scale(playerRailUp, 17.5f))));
-                    cameraTarget = Add(fighterWorldPos, Scale(playerRailUp, 4.5f));
-                }
+                    camera_->SetFov(0.58f);
 
-                if (isCut) {
+                    Vector3 targetCamPos = Add(
+                        juziroPos,
+                        Add(Scale(juziroDir, -96.0f), Vector3{ 0.0f, 18.0f, 0.0f })
+                    );
+                    Vector3 cameraTarget = Add(juziroPos, Vector3{ 0.0f, 14.0f, 0.0f });
+
                     camTrans.translate = targetCamPos;
-                } else {
-                    // 遷移演出中ならカメラ追従を極端に遅くして、プレイヤーだけを飛び去らせる
-                    float posLerpFactor = isTitleTransitioning_ ? 0.005f : 0.2f;
-                    camTrans.translate = Lerp(camTrans.translate, targetCamPos, posLerpFactor);
-                }
 
                 // カメラの回転（注視点への方向）
                 Vector3 lookDir = Subtract(cameraTarget, camTrans.translate);
@@ -3762,10 +3931,28 @@ void GamePlayScene::Update() {
                 // 基準高さは路面 -20.0f から通常 +6.0f (つまり相対 +26.0f)
                 float camOffsetUp = camRelativeY_ + 26.0f;
                 Vector3 camBackVector = Scale(playerRailDir, -currentDist);
-                Vector3 targetCamPos = Add(playerRailPos, Add(camBackVector, Add(Scale(playerRailRight, camRelativeX_), Scale(playerRailUp, camOffsetUp))));
+                Vector3 normalCamPos = Add(playerRailPos, Add(camBackVector, Add(Scale(playerRailRight, camRelativeX_), Scale(playerRailUp, camOffsetUp))));
 
-                // カメラ位置のスムーズ追従 (Smooth Follow、遷移待機中は即座に初期定位置へ固定)
-                float posLerpFactor = isWaitingForTransition ? 1.0f : 0.12f;
+                // ── ロックオンモード時は戦闘機コックピット視点へ滑らかに切り替え ──
+                float targetCockpitBlend = isLockOnMode_ ? 1.0f : 0.0f;
+                float blendSpeed = isLockOnMode_ ? 7.5f : 6.0f;
+                lockOnCockpitBlend_ = std::clamp(lockOnCockpitBlend_ + (targetCockpitBlend - lockOnCockpitBlend_) * (std::min)(1.0f, blendSpeed * kDeltaTime), 0.0f, 1.0f);
+                if (std::abs(lockOnCockpitBlend_ - targetCockpitBlend) < 0.002f) {
+                    lockOnCockpitBlend_ = targetCockpitBlend;
+                }
+                float cockpitEase = lockOnCockpitBlend_ * lockOnCockpitBlend_ * (3.0f - 2.0f * lockOnCockpitBlend_);
+
+                // 戦闘機のコックピット位置（自機の少し上＆前方）
+                Vector3 cockpitCamPos = Add(fighterWorldPos, Add(Scale(playerRailUp, 2.2f), Scale(playerRailDir, 2.5f)));
+                Vector3 targetCamPos = Lerp(normalCamPos, cockpitCamPos, cockpitEase);
+
+                // コックピット視点中はFOVを少し広げて臨場感を高める
+                if (!isBossIntro && !(phaseIntroTimer_ >= 0.0f)) {
+                    camera_->SetFov(std::lerp(0.45f, 0.56f, cockpitEase));
+                }
+
+                // カメラ位置のスムーズ追従 (コックピット視点中はダイレクトに機体へ追従して酔い・遅延を防ぐ)
+                float posLerpFactor = isWaitingForTransition ? 1.0f : std::lerp(0.12f, 0.85f, cockpitEase);
                 Vector3 camDiff = Subtract(targetCamPos, camTrans.translate);
                 float camDistSq = camDiff.x * camDiff.x + camDiff.y * camDiff.y + camDiff.z * camDiff.z;
                 if (camDistSq > 10000.0f) { // 100m以上離れている場合は即座にワープ
@@ -3775,11 +3962,10 @@ void GamePlayScene::Update() {
                 }
 
                 // ── カメラの注視ターゲット（LookAhead & LookAt）の計算 ──
-                // プレイヤーの少し先（20.0m 先）を注視点とする
-                float lookAheadDist = 20.0f;
-                Vector3 lookAheadTarget = Add(fighterWorldPos, Scale(playerRailDir, lookAheadDist));
-                // プレイヤーの少し上（5.0m 上）を狙う
-                Vector3 cameraTarget = Add(lookAheadTarget, Scale(playerRailUp, 5.0f));
+                // 通常時はプレイヤーの少し先(20m先・5m上)、コックピット視点時は正面遠く(120m先)をまっすぐ見る
+                Vector3 normalCameraTarget = Add(Add(fighterWorldPos, Scale(playerRailDir, 20.0f)), Scale(playerRailUp, 5.0f));
+                Vector3 cockpitCameraTarget = Add(cockpitCamPos, Scale(playerRailDir, 120.0f));
+                Vector3 cameraTarget = Lerp(normalCameraTarget, cockpitCameraTarget, cockpitEase);
 
                 // カメラの現在位置から注視ターゲットへの方向ベクトル
                 Vector3 lookDir = Subtract(cameraTarget, camTrans.translate);
@@ -3794,14 +3980,14 @@ void GamePlayScene::Update() {
                 float baseCamRotY = -std::atan2(lookDir.x, lookDir.z);
                 float baseCamRotX = std::atan2(-lookDir.y, std::sqrt(lookDir.x * lookDir.x + lookDir.z * lookDir.z));
 
-                float targetCamRotateY = fighterModel_->transform.translate.x * 0.003f;
-                float targetCamRotateX = -fighterModel_->transform.translate.y * 0.003f;
+                float targetCamRotateY = fighterModel_->transform.translate.x * 0.003f * (1.0f - cockpitEase);
+                float targetCamRotateX = -fighterModel_->transform.translate.y * 0.003f * (1.0f - cockpitEase);
 
                 float targetRotY = baseCamRotY + targetCamRotateY;
                 float targetRotX = baseCamRotX + targetCamRotateX;
 
                 // カメラの回転角のスムーズ首振り（最短角度差による補間）
-                float rotLerpFactor = isWaitingForTransition ? 1.0f : 0.15f;
+                float rotLerpFactor = isWaitingForTransition ? 1.0f : std::lerp(0.15f, 0.35f, cockpitEase);
 
                 float diffY = targetRotY - camTrans.rotate.y;
                 while (diffY < -static_cast<float>(M_PI)) diffY += 2.0f * static_cast<float>(M_PI);
@@ -3813,8 +3999,8 @@ void GamePlayScene::Update() {
                 while (diffX > static_cast<float>(M_PI)) diffX -= 2.0f * static_cast<float>(M_PI);
                 camTrans.rotate.x += diffX * rotLerpFactor;
 
-                // ロール回転は入力とバレルロールに追従
-                float targetRotZ = -inputDir.x * 0.03f;
+                // ロール回転は入力とバレルロールに追従（コックピット視点時は機体バンクに合わせて軽く傾く）
+                float targetRotZ = -inputDir.x * std::lerp(0.03f, 0.08f, cockpitEase);
                 if (isBarrelRolling_) {
                     float rollT = barrelRollTimer_ / kBarrelRollDuration;
                     targetRotZ += std::sin(rollT * static_cast<float>(M_PI)) * 0.15f;
@@ -3933,6 +4119,25 @@ void GamePlayScene::Update() {
             Matrix4x4 translateMatrix = MakeTranslateMatrix(fighterWorldPos);
             fighterTransformData_->World = Multiply(Multiply(scaleMatrix, R_final), translateMatrix);
 
+            // プレイヤー死亡演出中は墜落・キリもみ回転の姿勢と、墜落機体を追うカメラへ上書き（通常戦・ボス戦共通）
+            if (isPlayerDeathSequence_) {
+                Matrix4x4 deathRotLocal = Multiply(Multiply(MakeRotateZMatrix(playerDeathRot_.z), MakeRotateXMatrix(playerDeathRot_.x)), MakeRotateYMatrix(static_cast<float>(M_PI)));
+                Matrix4x4 deathR = Multiply(deathRotLocal, R_rail);
+                fighterTransformData_->World = Multiply(Multiply(scaleMatrix, deathR), MakeTranslateMatrix(playerDeathPos_));
+
+                // カメラが墜落する自機を劇的に追いかけながら少しずつ傾く
+                Vector3 lookDirDeath = Normalize(Subtract(playerDeathPos_, camTrans.translate));
+                float horizD = std::sqrt(lookDirDeath.x * lookDirDeath.x + lookDirDeath.z * lookDirDeath.z);
+                float targetY = (horizD > 0.001f) ? -std::atan2(lookDirDeath.x, lookDirDeath.z) : camTrans.rotate.y;
+                float targetX = std::atan2(-lookDirDeath.y, (std::max)(0.001f, horizD));
+                float dY = targetY - camTrans.rotate.y;
+                while (dY < -static_cast<float>(M_PI)) dY += 2.0f * static_cast<float>(M_PI);
+                while (dY >  static_cast<float>(M_PI)) dY -= 2.0f * static_cast<float>(M_PI);
+                camTrans.rotate.y += dY * 0.14f;
+                camTrans.rotate.x = std::lerp(camTrans.rotate.x, targetX, 0.14f);
+                camTrans.rotate.z = std::lerp(camTrans.rotate.z, 0.22f, 0.05f);
+            }
+
 
             // ── ゲーム開始演出（ボスの登場演出のみ）中のカメラワーク更新 ──
             earthAlpha_ = 0.0f;
@@ -4013,19 +4218,19 @@ void GamePlayScene::Update() {
                         camTrans.translate = Add(bossPos, Add(Scale(bRailDir, -dist), Add(Scale(bRailRight, rightOff), Scale(bRailUp, height))));
                         lookTarget = Add(bossPos, Add(Scale(bRailDir, -18.0f), Scale(bRailUp, -4.5f)));
                     } else if (t_total < 12.10f) {
-                        // カット3: ボスを後ろ・高い上空から見下ろし、背中・体から雑魚敵が次々と飛び出す様子をしっかり見せる
+                        // カット3: ボスを後ろ・さらに高い上空から見下ろし、背中・体から雑魚敵が次々と飛び出す様子をしっかり見せる
                         float u = smoothstep((t_total - 9.40f) / 2.70f);
-                        float backDist = std::lerp(72.0f, 58.0f, u); // +bRailDir方向（ボスの背後）
+                        float backDist = std::lerp(86.0f, 72.0f, u); // +bRailDir方向（ボスの背後）
                         float rightOff = std::lerp(-24.0f, 18.0f, u);
-                        float height = std::lerp(42.0f, 34.0f, u);
+                        float height = std::lerp(138.0f, 118.0f, u); // さらに高い上空からの俯瞰アングル
                         camTrans.translate = Add(bossPos, Add(Scale(bRailDir, backDist), Add(Scale(bRailRight, rightOff), Scale(bRailUp, height))));
                         lookTarget = Add(bossPos, Add(Scale(bRailDir, -8.0f), Scale(bRailUp, 0.0f)));
                     } else if (t_total < 13.65f) {
                         // カット4: ボスの背後上空から左側を大きく迂回しつつ正面の低い位置（叩きつけ構え）へ降りながら回り込む
                         float u = smoothstep((t_total - 12.10f) / 1.55f);
                         float angle = std::lerp(0.32f, 3.03f, u); // 背後(+Z) -> 左横(-X) -> 正面(-Z)へ弧を描く
-                        float radius = std::lerp(62.0f, 122.0f, u);
-                        float height = std::lerp(34.0f, -26.0f, u);
+                        float radius = std::lerp(72.0f, 122.0f, u);
+                        float height = std::lerp(118.0f, -26.0f, u);
                         camTrans.translate = Add(bossPos, Add(
                             Scale(bRailRight, -std::sin(angle) * radius),
                             Add(Scale(bRailUp, height), Scale(bRailDir, std::cos(angle) * radius))
@@ -4396,10 +4601,64 @@ void GamePlayScene::Update() {
                 }
             }
 
-            // ── 弾の発射（SPACE）＆ターゲット(クロスヘア)の更新 ──────────────────────
-            // 曲がり角を曲がった後も常にプレイヤーの正面にターゲット(クロスヘア)が正対して表示されるよう、
-            // レティクル位置はプレイヤーのローカルレール空間 (Right, Up, Forward) で計算・補間する
-            Vector3 targetReticleLocal = { 0.0f, 0.0f, 120.0f }; // デフォルトはプレイヤー正面 120m 先
+            // ── 弾の発射（左クリック）＆マウスによるターゲット(クロスヘア)の更新 ──────────────────
+            // 最新のカメラ行列を使ってマウスカーソル位置から3D空間へのレイを算出する
+            camera_->Update();
+
+            float clientW = static_cast<float>(WinApp::kClientWidth);
+            float clientH = static_cast<float>(WinApp::kClientHeight);
+            if (HWND hwnd = WinApp::GetInstance()->GetHwnd()) {
+                RECT clientRect{};
+                if (GetClientRect(hwnd, &clientRect)) {
+                    int rectW = clientRect.right - clientRect.left;
+                    int rectH = clientRect.bottom - clientRect.top;
+                    if (rectW > 0 && rectH > 0) {
+                        clientW = static_cast<float>(rectW);
+                        clientH = static_cast<float>(rectH);
+                    }
+                }
+            }
+
+            Vector2 mousePos = input_->GetMousePosition();
+            mousePos.x = std::clamp(mousePos.x, 0.0f, clientW);
+            mousePos.y = std::clamp(mousePos.y, 0.0f, clientH);
+
+            float ndcX = (mousePos.x / clientW) * 2.0f - 1.0f;
+            float ndcY = 1.0f - (mousePos.y / clientH) * 2.0f;
+            lockOnCursorScreenPos_ = {
+                ndcX * (static_cast<float>(WinApp::kClientWidth) * 0.5f),
+                ndcY * (static_cast<float>(WinApp::kClientHeight) * 0.5f)
+            };
+
+            // ビュー空間のレイ方向を逆プロジェクション行列で求め、逆ビュー行列でワールド空間へ変換
+            Matrix4x4 invProj = Inverse(camera_->GetProjectionMatrix());
+            Matrix4x4 invView = Inverse(camera_->GetViewMatrix());
+            Vector4 viewNear = Multiply(Vector4{ ndcX, ndcY, 0.0f, 1.0f }, invProj);
+            Vector3 viewPos = { 0.0f, 0.0f, 1.0f };
+            if (std::abs(viewNear.w) > 1e-6f) {
+                viewPos = { viewNear.x / viewNear.w, viewNear.y / viewNear.w, viewNear.z / viewNear.w };
+            }
+            Vector3 rayOrigin = { invView.m[3][0], invView.m[3][1], invView.m[3][2] };
+            Vector3 rayDir = Normalize(TransformNormal(Normalize(viewPos), invView));
+
+            // 基本ターゲット位置：自機前方120mの平面(法線: playerRailDir)とマウスレイの交点
+            Vector3 aimPlaneOrigin = Add(fighterWorldPos, Scale(playerRailDir, 120.0f));
+            float denom = rayDir.x * playerRailDir.x + rayDir.y * playerRailDir.y + rayDir.z * playerRailDir.z;
+            Vector3 reticlePos = Add(rayOrigin, Scale(rayDir, 185.0f));
+            if (denom > 0.05f) {
+                Vector3 toPlane = Subtract(aimPlaneOrigin, rayOrigin);
+                float tPlane = (toPlane.x * playerRailDir.x + toPlane.y * playerRailDir.y + toPlane.z * playerRailDir.z) / denom;
+                if (tPlane > 10.0f && tPlane < 1000.0f) {
+                    reticlePos = Add(rayOrigin, Scale(rayDir, tPlane));
+                }
+            }
+
+            // マウスレイがボスや敵に重なっている場合は、奥行きをそのターゲット距離に合わせて視差ズレを防ぐ
+            bool isTargetingEnemy = false;
+            int hoveredEnemyIndex = -1;
+            bool hoveredBoss = false;
+            int hoveredBossNodeIndex = -1;
+            Vector3 hoveredBossOffset = { 0.0f, 0.0f, 0.0f };
 
             if (currentPhase_ == GamePhase::kBossFight) {
                 float dropOffset = 0.0f;
@@ -4407,7 +4666,7 @@ void GamePlayScene::Update() {
                 if (bossLegSwingSpeed_ > 0.0f) {
                     bodyBounce = std::sin(bossTime_ * 2.0f) * bossBodyBounceRange_;
                 }
-                
+
                 // ボスの攻撃による降下オフセットを反映
                 float bossYAttackOffset = 0.0f;
                 if (bossActionState_ == BossActionState::kLegAttack) {
@@ -4425,61 +4684,131 @@ void GamePlayScene::Update() {
 
                 Vector3 bossTargetWorld = GetBossPosition(bodyBounce, dropOffset, bossYAttackOffset);
 
-                // 弾が上空に飛びすぎるのを防ぐため、ターゲット位置をUP方向に沿って12.0m引き下げる
-                float bossProgress = fighterWorldZ_ + bossZOffset_;
-                Vector3 bossRailDir = GetRailDirection(bossProgress);
-                Vector3 bossRailRight = CalculateRailRight(bossRailDir);
-                Vector3 bossRailUp = CalculateRailUp(bossRailDir, bossRailRight);
-                bossTargetWorld = Subtract(bossTargetWorld, Scale(bossRailUp, 12.0f));
+                if (isLockOnMode_ && hasBossLockOnNodes_) {
+                    // ボス戦のロックオンモード中：ランダム配置された5つの弱点ノードとの当たり判定を行う
+                    float bestNodeDist = 1e9f;
+                    for (int n = 0; n < kNumBossLockOnNodes; ++n) {
+                        if (bossLockOnNodes_[n].isLocked) continue;
+                        Vector3 nodeWorld = Add(bossTargetWorld, bossLockOnNodes_[n].localOffset);
+                        Vector3 toNode = Subtract(nodeWorld, rayOrigin);
+                        float projT = toNode.x * rayDir.x + toNode.y * rayDir.y + toNode.z * rayDir.z;
+                        if (projT <= 10.0f) continue;
 
-                Vector3 toBoss = Subtract(bossTargetWorld, fighterWorldPos);
-                float forwardDot = toBoss.x * playerRailDir.x + toBoss.y * playerRailDir.y + toBoss.z * playerRailDir.z;
-                if (forwardDot > 5.0f) {
-                    float rx = toBoss.x * playerRailRight.x + toBoss.y * playerRailRight.y + toBoss.z * playerRailRight.z;
-                    float ry = toBoss.x * playerRailUp.x    + toBoss.y * playerRailUp.y    + toBoss.z * playerRailUp.z;
-                    targetReticleLocal = { rx, ry, forwardDot };
-                }
-            } else {
-                float bestDist2D = 30.0f;
-                for (auto& enemy : enemies_) {
-                    if (!enemy.isAlive) continue;
-                    // レールの進行方向に対して「前方」にいる敵のみロックオン対象
-                    Vector3 toEnemy = Subtract(enemy.position, fighterWorldPos);
-                    float forwardDot = toEnemy.x * playerRailDir.x + toEnemy.y * playerRailDir.y + toEnemy.z * playerRailDir.z;
-                    if (forwardDot > 5.0f) {
-                        // プレイヤーのローカル空間（右・上）に投影して、画面上での2D距離を計算
-                        float rx = toEnemy.x * playerRailRight.x + toEnemy.y * playerRailRight.y + toEnemy.z * playerRailRight.z;
-                        float ry = toEnemy.x * playerRailUp.x    + toEnemy.y * playerRailUp.y    + toEnemy.z * playerRailUp.z;
-                        float dist2D = std::sqrt(rx * rx + ry * ry);
-                        if (dist2D < bestDist2D) {
-                            bestDist2D = dist2D;
-                            targetReticleLocal = { rx, ry, forwardDot };
+                        Vector3 closestPt = Add(rayOrigin, Scale(rayDir, projT));
+                        float perpDist = Length(Subtract(nodeWorld, closestPt));
+                        if (perpDist <= 13.5f && perpDist < bestNodeDist) {
+                            bestNodeDist = perpDist;
+                            reticlePos = nodeWorld;
+                            isTargetingEnemy = true;
+                            hoveredBoss = true;
+                            hoveredBossNodeIndex = n;
+                            hoveredBossOffset = bossLockOnNodes_[n].localOffset;
+                        }
+                    }
+                } else {
+                    Vector3 toBoss = Subtract(bossTargetWorld, rayOrigin);
+                    float projT = toBoss.x * rayDir.x + toBoss.y * rayDir.y + toBoss.z * rayDir.z;
+                    if (projT > 10.0f) {
+                        Vector3 closestPt = Add(rayOrigin, Scale(rayDir, projT));
+                        float perpDist = Length(Subtract(bossTargetWorld, closestPt));
+                        float bossLockRadius = bossCollisionRadius_ * 1.25f;
+                        if (perpDist <= bossLockRadius) {
+                            reticlePos = closestPt;
+                            isTargetingEnemy = true;
+                            hoveredBoss = true;
+                            hoveredBossOffset = Subtract(closestPt, bossTargetWorld);
                         }
                     }
                 }
-            }
-
-            float aimLerpSpeed = 0.15f;
-            if (aimReticlePos_.z < 1.0f) {
-                aimReticlePos_ = targetReticleLocal;
             } else {
-                aimReticlePos_.x = std::lerp(aimReticlePos_.x, targetReticleLocal.x, aimLerpSpeed);
-                aimReticlePos_.y = std::lerp(aimReticlePos_.y, targetReticleLocal.y, aimLerpSpeed);
-                aimReticlePos_.z = std::lerp(aimReticlePos_.z, targetReticleLocal.z, aimLerpSpeed);
+                float bestPerpDist = 1e9f;
+                Vector3 bestPoint = reticlePos;
+                for (int eIdx = 0; eIdx < static_cast<int>(enemies_.size()); ++eIdx) {
+                    auto& enemy = enemies_[eIdx];
+                    if (!enemy.isAlive) continue;
+                    Vector3 toEnemy = Subtract(enemy.position, fighterWorldPos);
+                    float forwardDot = toEnemy.x * playerRailDir.x + toEnemy.y * playerRailDir.y + toEnemy.z * playerRailDir.z;
+                    if (forwardDot <= 5.0f) continue;
+
+                    Vector3 rayToEnemy = Subtract(enemy.position, rayOrigin);
+                    float projT = rayToEnemy.x * rayDir.x + rayToEnemy.y * rayDir.y + rayToEnemy.z * rayDir.z;
+                    if (projT <= 10.0f) continue;
+
+                    Vector3 closestPt = Add(rayOrigin, Scale(rayDir, projT));
+                    float perpDist = Length(Subtract(enemy.position, closestPt));
+                    float lockRadius = enemy.radius * (isLockOnMode_ ? 2.2f : 1.6f);
+                    if (perpDist <= lockRadius && perpDist < bestPerpDist) {
+                        bestPerpDist = perpDist;
+                        bestPoint = closestPt;
+                        isTargetingEnemy = true;
+                        hoveredEnemyIndex = eIdx;
+                    }
+                }
+                if (isTargetingEnemy) {
+                    reticlePos = bestPoint;
+                }
             }
 
-            // ローカル空間で補間したレティクル位置を、現在のプレイヤー正面基底(playerRailRight, playerRailUp, playerRailDir)でワールド座標へ変換
-            Vector3 reticlePos = Add(
-                fighterWorldPos,
-                Add(
-                    Scale(playerRailRight, aimReticlePos_.x),
-                    Add(Scale(playerRailUp, aimReticlePos_.y), Scale(playerRailDir, aimReticlePos_.z))
-                )
-            );
+            // ローカル空間のレティクル座標も同期更新
+            {
+                Vector3 toReticle = Subtract(reticlePos, fighterWorldPos);
+                aimReticlePos_.x = toReticle.x * playerRailRight.x + toReticle.y * playerRailRight.y + toReticle.z * playerRailRight.z;
+                aimReticlePos_.y = toReticle.x * playerRailUp.x    + toReticle.y * playerRailUp.y    + toReticle.z * playerRailUp.z;
+                aimReticlePos_.z = toReticle.x * playerRailDir.x   + toReticle.y * playerRailDir.y   + toReticle.z * playerRailDir.z;
+            }
+            if (isLockOnMode_) {
+                aimReticleColor_ = isTargetingEnemy
+                    ? Vector4{ 1.0f, 0.55f, 0.10f, 1.0f }
+                    : Vector4{ 0.15f, 0.95f, 1.0f, 1.0f };
+            } else {
+                aimReticleColor_ = isTargetingEnemy
+                    ? Vector4{ 1.0f, 0.25f, 0.25f, 1.0f }
+                    : Vector4{ 1.0f, 1.0f, 1.0f, 1.0f };
+            }
 
-            // ボス登場演出中は射撃を禁止
-            if (input_->IsKeyTriggered(DIK_SPACE) && !(phaseIntroTimer_ >= 0.0f) && !isBossDefeatedSequence_ && !isBossIntro && !isTitleMode_) {
-                // 翼の発射位置をレールのright/up方向で計算
+            // ── ロックオンモード＆通常左クリック射撃の制御 ──
+            if (lockOnCooldownTimer_ > 0.0f) {
+                lockOnCooldownTimer_ = (std::max)(0.0f, lockOnCooldownTimer_ - kDeltaTime);
+            }
+            if (lockOnBossReLockTimer_ > 0.0f) {
+                lockOnBossReLockTimer_ = (std::max)(0.0f, lockOnBossReLockTimer_ - kDeltaTime);
+            }
+            lockOnComboPopTimer_ += kDeltaTime;
+            if (lockOnComboFinishTimer_ > 0.0f) {
+                lockOnComboFinishTimer_ = (std::max)(0.0f, lockOnComboFinishTimer_ - kDeltaTime);
+            }
+            // 右端操作ガイドUI用のアニメーション・マウス連動状態更新
+            controlUiTime_ += kDeltaTime;
+            {
+                Vector2 curM = input_->GetMousePosition();
+                float mdx = std::clamp((curM.x - prevMousePosForUi_.x) * 0.45f, -12.0f, 12.0f);
+                float mdy = std::clamp(-(curM.y - prevMousePosForUi_.y) * 0.45f, -10.0f, 10.0f);
+                prevMousePosForUi_ = curM;
+                controlUiMouseOffset_.x = std::lerp(controlUiMouseOffset_.x, mdx, 0.25f);
+                controlUiMouseOffset_.y = std::lerp(controlUiMouseOffset_.y, mdy, 0.25f);
+                if (input_->IsMouseTriggered(0)) {
+                    controlUiClickAnim_ = 0.0f;
+                } else {
+                    controlUiClickAnim_ = (std::min)(1.0f, controlUiClickAnim_ + kDeltaTime * 3.5f);
+                }
+            }
+            // 連鎖爆破キューの更新（0.055秒間隔で繋いだ順にドドドドーン！と連鎖撃破）
+            UpdateLockOnBarrageQueue(kDeltaTime, fighterWorldPos, playerRailRight, playerRailUp);
+
+            bool isMouseCapturedByImGui = false;
+#ifdef USE_IMGUI
+            isMouseCapturedByImGui = ImGui::GetIO().WantCaptureMouse;
+#endif
+            bool canOperateCombat = !isMouseCapturedByImGui &&
+                                    !(phaseIntroTimer_ >= 0.0f) &&
+                                    !isBossDefeatedSequence_ &&
+                                    !isPlayerDeathSequence_ &&
+                                    !isBossIntro &&
+                                    !isTitleMode_ &&
+                                    (cornerState_ == CornerTurnState::kNone);
+
+            // 通常弾発射ラムダ（両翼からレティクルへ向けて2発発射）
+            auto fireNormalShots = [&]() {
                 Vector3 leftWing  = Add(fighterWorldPos, Add(Scale(playerRailRight, -2.5f), Scale(playerRailUp, 0.8f)));
                 Vector3 rightWing = Add(fighterWorldPos, Add(Scale(playerRailRight,  2.5f), Scale(playerRailUp, 0.8f)));
 
@@ -4500,15 +4829,188 @@ void GamePlayScene::Update() {
                     }
                 }
                 PlaySE(jumpSE_, false, 1.0f);
+            };
+
+            // ロックオン対象を追加するヘルパー（コンボ接続エフェクト付き）
+            auto tryAddLockOnTarget = [&](bool targetIsBoss, int targetEnemyIdx, int targetBossNodeIdx, const Vector3& bossOff) {
+                if (static_cast<int>(lockOnTargets_.size()) >= kMaxLockOnTargets) return false;
+
+                float bodyBounce = (bossLegSwingSpeed_ > 0.0f) ? (std::sin(bossTime_ * 2.0f) * bossBodyBounceRange_) : 0.0f;
+                Vector3 bossCenterPos = GetBossPosition(bodyBounce, 0.0f, 0.0f);
+                auto getTargetWorldPos = [&](const LockOnTarget& lt) -> Vector3 {
+                    if (lt.isBoss) return Add(bossCenterPos, lt.bossOffset);
+                    if (lt.enemyIndex >= 0 && lt.enemyIndex < static_cast<int>(enemies_.size())) return enemies_[lt.enemyIndex].position;
+                    return fighterWorldPos;
+                };
+
+                bool hasPrev = !lockOnTargets_.empty();
+                Vector3 prevPos = hasPrev ? getTargetWorldPos(lockOnTargets_.back()) : fighterWorldPos;
+                Vector3 newPos = fighterWorldPos;
+                bool added = false;
+
+                if (targetIsBoss) {
+                    // ボスのランダム5箇所弱点ノードを1つずつロックオン（重複なし）
+                    if (targetBossNodeIdx < 0 || targetBossNodeIdx >= kNumBossLockOnNodes) return false;
+                    if (bossLockOnNodes_[targetBossNodeIdx].isLocked) return false;
+                    bossLockOnNodes_[targetBossNodeIdx].isLocked = true;
+
+                    LockOnTarget t{};
+                    t.isBoss = true;
+                    t.enemyIndex = -1;
+                    t.bossNodeIndex = targetBossNodeIdx;
+                    t.bossOffset = bossOff;
+                    t.lockAnimTimer = 0.0f;
+                    lockOnTargets_.push_back(t);
+                    newPos = Add(bossCenterPos, bossOff);
+                    added = true;
+                } else if (targetEnemyIdx >= 0 && targetEnemyIdx < static_cast<int>(enemies_.size()) && enemies_[targetEnemyIdx].isAlive) {
+                    for (const auto& existing : lockOnTargets_) {
+                        if (!existing.isBoss && existing.enemyIndex == targetEnemyIdx) {
+                            return false; // 既にロック済み
+                        }
+                    }
+                    LockOnTarget t{};
+                    t.isBoss = false;
+                    t.enemyIndex = targetEnemyIdx;
+                    t.lockAnimTimer = 0.0f;
+                    lockOnTargets_.push_back(t);
+                    newPos = enemies_[targetEnemyIdx].position;
+                    added = true;
+                }
+
+                if (added) {
+                    int comboCount = static_cast<int>(lockOnTargets_.size());
+                    lockOnComboPopTimer_ = 0.0f; // 大コンボ数字をドーン！とバウンドさせる
+
+                    // コンボ数に応じてヒートアップするエフェクトカラー
+                    Vector3 chainColor = (comboCount <= 2) ? Vector3{ 0.15f, 0.95f, 1.0f }
+                        : ((comboCount <= 4) ? Vector3{ 1.0f, 0.88f, 0.18f }
+                        : ((comboCount <= 7) ? Vector3{ 1.0f, 0.45f, 0.10f }
+                        : Vector3{ 1.0f, 0.15f, 0.55f }));
+
+                    if (particleManager_) {
+                        particleManager_->EmitRing(newPos, chainColor);
+                        particleManager_->EmitCustomSparks(newPos, 65.0f + comboCount * 8.0f, 12, chainColor, 0.15f);
+                        if (hasPrev) {
+                            // 前のターゲットから新しいターゲットへ3D空間でも電撃ラインを飛ばす！
+                            particleManager_->EmitLaserThread(prevPos, newPos);
+                        }
+                    }
+
+                    // 繋いだ瞬間の気持ちいいマイクロシェイク＆極薄フラッシュ
+                    float microShake = (std::min)(1.6f, 0.45f + comboCount * 0.12f);
+                    cameraShakeTimer_ = 0.07f;
+                    cameraShakeTimeMax_ = 0.07f;
+                    cameraShakeIntensity_ = microShake;
+                    activeShakeIntensity_ = microShake;
+                    if (useImpactFlash_) {
+                        flashAlpha_ = (std::max)(flashAlpha_, 0.08f);
+                        flashColor_ = { chainColor.x, chainColor.y, chainColor.z, 1.0f };
+                    }
+                    PlaySE(jumpSE_, false, (std::min)(1.35f, 0.72f + comboCount * 0.06f));
+                    return true;
+                }
+                return false;
+            };
+
+            if (!canOperateCombat) {
+                // 演出や曲がり角に割り込まれたらロックオンモードを安全に一斉撃破して終了
+                isLockOnDragging_ = false;
+                if (isLockOnMode_) {
+                    ExecuteLockOnBarrage(fighterWorldPos, playerRailRight, playerRailUp);
+                }
+            } else if (isLockOnMode_) {
+                // ── ロックオンモード中（最大5秒間、左クリック長押ししながら敵を繋げる） ──
+                lockOnTimer_ += kDeltaTime;
+                for (auto& lt : lockOnTargets_) {
+                    lt.lockAnimTimer += kDeltaTime;
+                }
+
+                // 途中で死亡した雑魚敵をリストから整理
+                lockOnTargets_.erase(
+                    std::remove_if(lockOnTargets_.begin(), lockOnTargets_.end(), [&](const LockOnTarget& lt) {
+                        if (lt.isBoss) return (currentPhase_ != GamePhase::kBossFight || bossHP_ <= 0.0f);
+                        return (lt.enemyIndex < 0 || lt.enemyIndex >= static_cast<int>(enemies_.size()) || !enemies_[lt.enemyIndex].isAlive);
+                    }),
+                    lockOnTargets_.end()
+                );
+
+                // 左クリックを押して長押し開始 → 長押し中にカーソルが敵・ボスの弱点ノードに触れたら順番に繋ぐ
+                if (input_->IsMousePressed(0)) {
+                    isLockOnDragging_ = true;
+                    if (hoveredBoss && hoveredBossNodeIndex >= 0) {
+                        tryAddLockOnTarget(true, -1, hoveredBossNodeIndex, hoveredBossOffset);
+                    } else if (hoveredEnemyIndex >= 0) {
+                        tryAddLockOnTarget(false, hoveredEnemyIndex, -1, { 0.0f, 0.0f, 0.0f });
+                    }
+                }
+
+                // 5秒経過（強制発動）または左クリックを長押し状態から離した瞬間（任意発動）、またはQキー再押しで一気に倒す！
+                bool releasedAfterDrag = isLockOnDragging_ && !input_->IsMousePressed(0);
+                if (lockOnTimer_ >= kLockOnMaxDuration || releasedAfterDrag || input_->IsKeyTriggered(DIK_Q)) {
+                    ExecuteLockOnBarrage(fighterWorldPos, playerRailRight, playerRailUp);
+                }
+            } else {
+                // ── 通常モード ──
+                // Qキーでロックオンモードへ切り替え（クールタイム中でない時のみ）
+                if (input_->IsKeyTriggered(DIK_Q) && lockOnCooldownTimer_ <= 0.0f) {
+                    isLockOnMode_ = true;
+                    isLockOnDragging_ = false;
+                    lockOnTimer_ = 0.0f;
+                    lockOnTargets_.clear();
+                    lockOnBossReLockTimer_ = 0.0f;
+
+                    // ボス戦中はランダムに5箇所の「繋げる弱点ポイント」をボス周囲へ配置する
+                    hasBossLockOnNodes_ = false;
+                    if (currentPhase_ == GamePhase::kBossFight && bossHP_ > 0.0f) {
+                        float bossProgress = fighterWorldZ_ + bossZOffset_;
+                        Vector3 bRailDir   = GetRailDirection(bossProgress);
+                        Vector3 bRailRight = CalculateRailRight(bRailDir);
+                        Vector3 bRailUp    = CalculateRailUp(bRailDir, bRailRight);
+                        std::uniform_real_distribution<float> distR(-28.0f, 28.0f);
+                        std::uniform_real_distribution<float> distU(-12.0f, 22.0f);
+                        std::uniform_real_distribution<float> distF(-22.0f, -8.0f);
+                        std::uniform_real_distribution<float> distPhase(0.0f, 6.28318f);
+
+                        for (int n = 0; n < kNumBossLockOnNodes; ++n) {
+                            Vector3 chosenOffset = { 0.0f, 0.0f, 0.0f };
+                            // 他のノードと重なりすぎない位置を最大30回試行して選出
+                            for (int attempt = 0; attempt < 30; ++attempt) {
+                                float r = distR(randomEngine_);
+                                float u = distU(randomEngine_);
+                                float f = distF(randomEngine_);
+                                Vector3 cand = Add(Scale(bRailRight, r), Add(Scale(bRailUp, u), Scale(bRailDir, f)));
+                                bool tooClose = false;
+                                for (int prev = 0; prev < n; ++prev) {
+                                    if (Length(Subtract(cand, bossLockOnNodes_[prev].localOffset)) < 15.0f) {
+                                        tooClose = true;
+                                        break;
+                                    }
+                                }
+                                chosenOffset = cand;
+                                if (!tooClose) break;
+                            }
+                            bossLockOnNodes_[n].localOffset = chosenOffset;
+                            bossLockOnNodes_[n].isLocked = false;
+                            bossLockOnNodes_[n].pulsePhase = distPhase(randomEngine_);
+                        }
+                        hasBossLockOnNodes_ = true;
+                    }
+                    PlaySE(jumpSE_, false, 0.9f);
+                } else if (input_->IsMouseTriggered(0)) {
+                    // 通常時は左クリックで即座に弾を発射
+                    fireNormalShots();
+                }
             }
 
             // エイミング(レティクル)のワールド行列更新：
-            // 固定回転(0,0,0)ではなくプレイヤーの進行方向基底(R_reticle)を適用し、曲がった後もクロスヘアが横向きにならず常にプレイヤー正面を向くようにする
-            Matrix4x4 R_reticle = MakeIdentity4x4();
-            R_reticle.m[0][0] = playerRailRight.x; R_reticle.m[0][1] = playerRailRight.y; R_reticle.m[0][2] = playerRailRight.z;
-            R_reticle.m[1][0] = playerRailUp.x;    R_reticle.m[1][1] = playerRailUp.y;    R_reticle.m[1][2] = playerRailUp.z;
-            R_reticle.m[2][0] = playerRailDir.x;   R_reticle.m[2][1] = playerRailDir.y;   R_reticle.m[2][2] = playerRailDir.z;
-            Matrix4x4 reticleWorld = Multiply(Multiply(MakeScaleMatrix(Vector3{ 8.0f, 8.0f, 8.0f }), R_reticle), MakeTranslateMatrix(reticlePos));
+            // カメラに正対させ、カメラからの距離に応じてスケールを自動調整して遠近問わず見やすいサイズを保つ
+            float distFromCam = Length(Subtract(reticlePos, rayOrigin));
+            float reticleScale = std::clamp(distFromCam * 0.043f, 2.5f, 24.0f);
+            Matrix4x4 reticleWorld = Multiply(
+                Multiply(MakeScaleMatrix(Vector3{ reticleScale, reticleScale, reticleScale }), camera_->GetBillboardMatrix()),
+                MakeTranslateMatrix(reticlePos)
+            );
             aimingInstancingData_->World = reticleWorld;
 
             // ── 自機と敵・ボスの衝突判定 ────────────────────────
@@ -4593,9 +5095,9 @@ void GamePlayScene::Update() {
                     }
 
                     if (hit) {
-                        // 敵を撃破（雑魚敵の突進の威力を弱めに調整: 10.0f -> 3.0f）
+                        // 敵を撃破（雑魚敵の突進ダメージを程よいバランスに調整: 15.0f -> 10.0f）
                         enemy.isAlive = false;
-                        playerHP_ -= 3.0f;
+                        playerHP_ -= 10.0f;
                         if (playerHP_ < 0.0f) playerHP_ = 0.0f;
 
                         // 被弾エフェクトとSE
@@ -4710,11 +5212,26 @@ void GamePlayScene::Update() {
     if (currentPhase_ == GamePhase::kBossFight && !isBossDefeatedSequence_ && bossAppearanceTimer_ <= 0.0f) {
         bossActionTimer_ += kDeltaTime;
 
-        // 攻撃周期：2.5秒ごとに攻撃を切り替える（高速化）
-        if (bossActionState_ == BossActionState::kIdle && bossActionTimer_ >= 2.5f) {
+        // 攻撃周期：2.5秒ごとに多彩な攻撃パターンをランダムに切り替え（近接殴り・糸レーザー・蜘蛛の巣弾を解禁！）
+        if (bossActionState_ == BossActionState::kIdle && bossActionTimer_ >= 2.5f && !isPlayerDeathSequence_) {
             bossActionTimer_ = 0.0f;
-            // デバッグ確認用：常に近接攻撃（100%確率）を行う
-            bossActionState_ = BossActionState::kLegAttack;
+            static BossActionState lastBossAttack = BossActionState::kIdle;
+            BossActionState candidates[3] = {
+                BossActionState::kLegAttack,
+                BossActionState::kLaserAttack,
+                BossActionState::kWebAttack
+            };
+            // 直前と同じ攻撃が連続しないようにランダム抽選
+            BossActionState nextAttack = candidates[randomEngine_() % 3];
+            if (nextAttack == lastBossAttack) {
+                nextAttack = candidates[(static_cast<int>(randomEngine_() % 2) + (lastBossAttack == candidates[0] ? 1 : 0)) % 3];
+                if (nextAttack == lastBossAttack) {
+                    nextAttack = (lastBossAttack == BossActionState::kLegAttack) ? BossActionState::kLaserAttack : BossActionState::kLegAttack;
+                }
+            }
+            lastBossAttack = nextAttack;
+            bossActionState_ = nextAttack;
+            bossLaserTimer_ = 0.0f;
         }
 
         // 各攻撃パターンに応じたボスの物理的な移動やアニメーション設定
@@ -4931,30 +5448,36 @@ void GamePlayScene::Update() {
             }
         } 
         else if (bossActionState_ == BossActionState::kLaserAttack) {
-            // 糸レーザー：3秒間、高密度で直進パーティクルを射出する
-            if (bossActionTimer_ <= 3.0f) {
+            // 糸レーザー：3秒間、ボスの体から自機へ向けて高密度の紫・真紅レーザーを連続照射する（レール空間対応）
+            if (bossActionTimer_ <= 3.0f && !isPlayerDeathSequence_) {
                 bossLaserTimer_ += kDeltaTime;
-                if (bossLaserTimer_ >= 0.08f) { // 0.08秒ごとに2発
+                if (bossLaserTimer_ >= 0.08f) {
                     bossLaserTimer_ = 0.0f;
-                    
+
                     float bodyBounce = std::sin(bossTime_ * 2.0f) * bossBodyBounceRange_;
-                    Vector3 bossWebFirePos = {
-                        bossWebFireOffset_.x,
-                        bossYOffset_ + bodyBounce + bossWebFireOffset_.y,
-                        fighterWorldZ_ + bossZOffset_ + bossWebFireOffset_.z
-                    };
-                    
-                    EulerTransform& camTransForLaser = camera_->GetTransform();
-                    fighterWorldPos = {
-                        camTransForLaser.translate.x + fighterModel_->transform.translate.x,
-                        camTransForLaser.translate.y - 3.0f + fighterModel_->transform.translate.y,
-                        fighterWorldZ_
-                    };
-                    
-                    particleManager_->EmitLaserThread(bossWebFirePos, fighterWorldPos);
+                    Vector3 bossPosNow = GetBossPosition(bodyBounce);
+                    float bossProg = fighterWorldZ_ + bossZOffset_;
+                    Vector3 bDir = GetRailDirection(bossProg);
+                    Vector3 bRight = CalculateRailRight(bDir);
+                    Vector3 bUp = CalculateRailUp(bDir, bRight);
+                    Vector3 bossWebFirePos = Add(bossPosNow, Add(Scale(bRight, bossWebFireOffset_.x), Add(Scale(bUp, 10.0f), Scale(bDir, -14.0f))));
+
+                    Vector3 pRailPos = GetRailPosition(fighterWorldZ_);
+                    Vector3 pRailDir = GetRailDirection(fighterWorldZ_);
+                    Vector3 pRailRight = CalculateRailRight(pRailDir);
+                    Vector3 pRailUp = CalculateRailUp(pRailDir, pRailRight);
+                    Vector3 exactFighterPos = Add(pRailPos, Add(
+                        Scale(pRailRight, fighterModel_ ? fighterModel_->transform.translate.x : 0.0f),
+                        Scale(pRailUp, (fighterModel_ ? fighterModel_->transform.translate.y : 0.0f) + 17.0f)
+                    ));
+
+                    // レール中央付近へ向けて照射（横へ大きく動けば回避可能）
+                    Vector3 laserTarget = Add(pRailPos, Scale(pRailUp, 17.0f));
+                    particleManager_->EmitLaserThread(bossWebFirePos, laserTarget);
+                    particleManager_->EmitLaserThread(bossWebFirePos, Lerp(laserTarget, exactFighterPos, 0.35f));
                     particleManager_->EmitChaosVoid(bossWebFirePos, 38.0f, 6, { 0.65f, 0.05f, 0.90f });
                     particleManager_->EmitCustomSparks(bossWebFirePos, 70.0f, 6, { 1.0f, 0.15f, 0.35f }, 0.4f);
-                    PlaySE(jumpSE_, false, 0.3f);
+                    PlaySE(jumpSE_, false, 0.35f);
                 }
             } else {
                 bossActionState_ = BossActionState::kIdle;
@@ -4962,106 +5485,107 @@ void GamePlayScene::Update() {
             }
         } 
         else if (bossActionState_ == BossActionState::kWebAttack) {
-            // 蜘蛛の巣弾：プレイヤーに向けて巨大な蜘蛛の巣弾を1発射出する
+            // 蜘蛛の巣弾：ボスの体から自機に向けて巨大な蜘蛛の巣弾を3方向（正面＋左右拡散）へ射出する（レール空間対応）
             float bodyBounce = std::sin(bossTime_ * 2.0f) * bossBodyBounceRange_;
-            Vector3 bossWebFirePos = {
-                bossWebFireOffset_.x,
-                bossYOffset_ + bodyBounce + bossWebFireOffset_.y,
-                fighterWorldZ_ + bossZOffset_ + bossWebFireOffset_.z
-            };
-            
-            EulerTransform& camTransForWeb = camera_->GetTransform();
-            fighterWorldPos = {
-                camTransForWeb.translate.x + fighterModel_->transform.translate.x,
-                camTransForWeb.translate.y - 3.0f + fighterModel_->transform.translate.y,
-                fighterWorldZ_
-            };
+            Vector3 bossPosNow = GetBossPosition(bodyBounce);
+            float bossProg = fighterWorldZ_ + bossZOffset_;
+            Vector3 bDir = GetRailDirection(bossProg);
+            Vector3 bRight = CalculateRailRight(bDir);
+            Vector3 bUp = CalculateRailUp(bDir, bRight);
+            Vector3 bossWebFirePos = Add(bossPosNow, Add(Scale(bRight, bossWebFireOffset_.x), Add(Scale(bUp, 8.0f), Scale(bDir, -14.0f))));
 
+            Vector3 pRailPos = GetRailPosition(fighterWorldZ_);
+            Vector3 pRailDir = GetRailDirection(fighterWorldZ_);
+            Vector3 pRailRight = CalculateRailRight(pRailDir);
+            Vector3 pRailUp = CalculateRailUp(pRailDir, pRailRight);
+            Vector3 exactFighterPos = Add(pRailPos, Add(
+                Scale(pRailRight, fighterModel_ ? fighterModel_->transform.translate.x : 0.0f),
+                Scale(pRailUp, (fighterModel_ ? fighterModel_->transform.translate.y : 0.0f) + 17.0f)
+            ));
+
+            const float spreadOffsets[3] = { 0.0f, -18.0f, 18.0f };
+            int fired = 0;
             for (auto& web : bossWebBullets_) {
-                if (!web.isAlive) {
+                if (!web.isAlive && fired < 3) {
                     web.isAlive = true;
                     web.position = bossWebFirePos;
-                    
-                    Vector3 dir = { fighterWorldPos.x - bossWebFirePos.x, fighterWorldPos.y - bossWebFirePos.y, fighterWorldPos.z - bossWebFirePos.z };
-                    float len = std::sqrt(dir.x * dir.x + dir.y * dir.y + dir.z * dir.z);
-                    if (len > 0.01f) {
-                        dir = { dir.x / len, dir.y / len, dir.z / len };
-                    } else {
-                        dir = { 0.0f, 0.0f, -1.0f };
-                    }
-                    float speed = 100.0f; // 中速
-                    web.velocity = { dir.x * speed, dir.y * speed, dir.z * speed };
-
-                    if (particleManager_) {
-                        particleManager_->EmitChaosVoid(bossWebFirePos, 50.0f, 18, { 0.55f, 0.04f, 0.85f });
-                        particleManager_->EmitFlame(bossWebFirePos, 35.0f, 12, { 0.90f, 0.08f, 0.28f });
-                        particleManager_->EmitRing(bossWebFirePos, { 0.75f, 0.06f, 0.90f });
-                    }
-                    PlaySE(jumpSE_, false, 1.4f);
-                    break;
+                    Vector3 aimPt = Add(exactFighterPos, Scale(pRailRight, spreadOffsets[fired]));
+                    Vector3 dir = Normalize(Subtract(aimPt, bossWebFirePos));
+                    float speed = 115.0f + boostForwardSpeed_ * 0.25f;
+                    web.velocity = Scale(dir, speed);
+                    ++fired;
                 }
+            }
+
+            if (fired > 0) {
+                if (particleManager_) {
+                    particleManager_->EmitChaosVoid(bossWebFirePos, 50.0f, 18, { 0.55f, 0.04f, 0.85f });
+                    particleManager_->EmitFlame(bossWebFirePos, 35.0f, 12, { 0.90f, 0.08f, 0.28f });
+                    particleManager_->EmitRing(bossWebFirePos, { 0.75f, 0.06f, 0.90f });
+                }
+                PlaySE(jumpSE_, false, 1.4f);
             }
             
             bossActionState_ = BossActionState::kIdle;
             bossActionTimer_ = 0.0f;
         }
 
-        // ── 蜘蛛の巣弾の更新処理と自機との衝突・回避判定 ──
-        EulerTransform& camTrans = camera_->GetTransform();
-        fighterWorldPos = {
-            camTrans.translate.x + fighterModel_->transform.translate.x,
-            camTrans.translate.y - 3.0f + fighterModel_->transform.translate.y,
-            fighterWorldZ_
-        };
+        // ── 蜘蛛の巣弾の更新処理と自機との衝突・回避判定（レール空間対応） ──
+        Vector3 pRailPosWeb = GetRailPosition(fighterWorldZ_);
+        Vector3 pRailDirWeb = GetRailDirection(fighterWorldZ_);
+        Vector3 pRailRightWeb = CalculateRailRight(pRailDirWeb);
+        Vector3 pRailUpWeb = CalculateRailUp(pRailDirWeb, pRailRightWeb);
+        Vector3 exactFighterPosWeb = Add(pRailPosWeb, Add(
+            Scale(pRailRightWeb, fighterModel_ ? fighterModel_->transform.translate.x : 0.0f),
+            Scale(pRailUpWeb, (fighterModel_ ? fighterModel_->transform.translate.y : 0.0f) + 17.0f)
+        ));
 
         for (auto& web : bossWebBullets_) {
             if (web.isAlive) {
                 // 弾の移動
-                web.position = {
-                    web.position.x + web.velocity.x * kDeltaTime,
-                    web.position.y + web.velocity.y * kDeltaTime,
-                    web.position.z + web.velocity.z * kDeltaTime
-                };
+                web.position = Add(web.position, Scale(web.velocity, kDeltaTime));
+
+                Vector3 toWeb = Subtract(web.position, exactFighterPosWeb);
+                float fwdDot = toWeb.x * pRailDirWeb.x + toWeb.y * pRailDirWeb.y + toWeb.z * pRailDirWeb.z;
+                float dist = Length(toWeb);
 
                 // 自機との衝突判定
-                Vector3 diff = { fighterWorldPos.x - web.position.x, fighterWorldPos.y - web.position.y, fighterWorldPos.z - web.position.z };
-                float dist = std::sqrt(diff.x * diff.x + diff.y * diff.y + diff.z * diff.z);
-                if (web.position.z < fighterWorldPos.z + 5.0f && web.position.z > fighterWorldPos.z - 5.0f && dist <= (web.radius + playerCollisionRadius_)) { // 自機半径
+                if (!isPlayerDeathSequence_ && dist <= (web.radius + playerCollisionRadius_ + 2.5f)) {
                     web.isAlive = false;
-                    playerHP_ -= 20.0f; // 大ダメージ
+                    playerHP_ -= 18.0f; // 大ダメージ
                     if (playerHP_ < 0.0f) playerHP_ = 0.0f;
                     
                     // デバフ発動：3秒間の移動速度半減
                     playerSpeedDebuffTimer_ = 3.0f;
+                    screenWebTimer_ = 4.0f;
 
-                    particleManager_->EmitHit(fighterWorldPos);
+                    particleManager_->EmitHit(exactFighterPosWeb);
                     PlaySE(jumpSE_, false, 1.5f);
                 }
-                // 自機を通り越して回避成功したか判定
-                else if (web.position.z < fighterWorldPos.z - 5.0f) {
+                // 自機を通り過ぎて後方へ抜けたか判定
+                else if (fwdDot < -15.0f || dist > 500.0f) {
                     web.isAlive = false;
-                    screenWebTimer_ = 5.0f; // 画面蜘蛛の巣効果タイマー設定（5秒間）
                 }
             }
         }
 
-        // ── 糸レーザーと自機との衝突判定 ──
-        if (bossActionState_ == BossActionState::kLaserAttack && bossActionTimer_ <= 3.0f) {
+        // ── 糸レーザーと自機との衝突判定（レール空間対応：中央エリアに留まるとダメージ） ──
+        if (bossActionState_ == BossActionState::kLaserAttack && bossActionTimer_ <= 3.0f && !isPlayerDeathSequence_) {
             static float laserHitCooldown = 0.0f;
             laserHitCooldown += kDeltaTime;
             if (laserHitCooldown >= 0.2f) {
                 laserHitCooldown = 0.0f;
                 
-                float dx = fighterWorldPos.x - 0.0f;
-                float dy = fighterWorldPos.y - (bossYOffset_ - 2.0f);
-                float dist2D = std::sqrt(dx * dx + dy * dy);
+                float relX = fighterModel_ ? fighterModel_->transform.translate.x : 0.0f;
+                float relY = fighterModel_ ? fighterModel_->transform.translate.y : 0.0f;
+                float dist2D = std::sqrt(relX * relX + relY * relY);
                 
-                // 避けていなければ小ダメージ
-                if (dist2D < 15.0f) {
-                    playerHP_ -= 1.5f;
+                // 中央から避けていなければ連続ダメージ
+                if (dist2D < 13.0f) {
+                    playerHP_ -= 2.5f;
                     if (playerHP_ < 0.0f) playerHP_ = 0.0f;
                     
-                    particleManager_->EmitHit(fighterWorldPos);
+                    particleManager_->EmitHit(exactFighterPosWeb);
                     PlaySE(jumpSE_, false, 0.5f);
                 }
             }
@@ -5069,7 +5593,7 @@ void GamePlayScene::Update() {
     }
 
     // ── 蜘蛛ボス（Big Spider）のトランスフォームとアニメーション更新 ──
-    if (!isTitleMode_ && bossBodyTransformData_ && isBossModelVisible_ && !hasHitBoss_) {
+    if (bossBodyTransformData_ && isBossModelVisible_ && !hasHitBoss_) {
         // 歩行速度が0より大きい時のみ、8本の足のステップに連動した真ん中の胴体の動き（上下バウンス・左右重心揺れ・前後うねり・ロール/ピッチ/ヨー）を計算
         float bodyBounce = 0.0f;
         float bodyRoll = 0.0f;
@@ -5079,8 +5603,8 @@ void GamePlayScene::Update() {
         float bodySurgeDir = 0.0f;
         float wholeSpiderLateralSway = 0.0f;
         if (bossLegSwingSpeed_ > 0.0f) {
-            // 4脚ずつの交互ステップ(1周期に2回接地)に合わせた重厚な上下バウンス
-            bodyBounce = std::sin(bossTime_ * 2.0f - 0.35f) * bossBodyBounceRange_;
+            // 4脚ずつの交互ステップ(1周期に2回接地)に合わせた重厚な上下バウンス（タイトル時は弾みすぎないよう控えめに）
+            bodyBounce = std::sin(bossTime_ * 2.0f - 0.35f) * bossBodyBounceRange_ * (isTitleMode_ ? 0.25f : 1.0f);
             // 左右の足踏み交代に合わせた胴体のロール角・頭腹部のピッチ角・首振りヨー角
             bodyRoll = std::cos(bossTime_) * (bossBodyRollRange_ * static_cast<float>(M_PI) / 180.0f);
             bodyPitchWave = std::sin(bossTime_ * 2.0f - 0.5f) * 0.11f;
@@ -5089,7 +5613,17 @@ void GamePlayScene::Update() {
             bodySwayRight = std::cos(bossTime_) * 3.0f;
             bodySurgeDir = std::sin(bossTime_ * 2.0f) * 1.8f;
             // ボス全体もその場で足踏みするだけでなく、軽く左右へ這うように横移動させる
-            wholeSpiderLateralSway = std::sin(bossTime_ * 0.45f) * 6.5f;
+            if (isTitleMode_) {
+                // 28秒周期で十字路を左→右（0〜14s）、右→左（14〜28s）へ重厚に歩いて横切る
+                float crossCycle = std::fmod(randomEffectTime_, 28.0f);
+                if (crossCycle < 14.0f) {
+                    wholeSpiderLateralSway = std::lerp(-125.0f, 125.0f, crossCycle / 14.0f);
+                } else {
+                    wholeSpiderLateralSway = std::lerp(125.0f, -125.0f, (crossCycle - 14.0f) / 14.0f);
+                }
+            } else {
+                wholeSpiderLateralSway = std::sin(bossTime_ * 0.45f) * 6.5f;
+            }
         }
 
         // ── 振りかぶり近接攻撃のアニメーション計算 ──
@@ -5174,9 +5708,17 @@ void GamePlayScene::Update() {
 
         Vector3 bossBodyScale = { bossBodyScale_, bossBodyScale_, bossBodyScale_ }; // 胴体専用スケール
         // 蜘蛛メッシュ(big+Spider.obj)のローカル軸に合わせて、X軸(左右ロール)・Y軸(対面向き＋首振りヨー)・Z軸(頭と腹の上下ピッチうねり)を合成
+        float bossYawRad = bossBodyRotY_ * static_cast<float>(M_PI) / 180.0f + bodyYawWave;
+        float titleCrossSign = 1.0f;
+        if (isTitleMode_) {
+            // タイトル画面：十字路を横切る方向（+X: 0rad / -X: PI rad）へ頭を向けて前向きに歩く
+            float crossCycle = std::fmod(randomEffectTime_, 28.0f);
+            titleCrossSign = (crossCycle < 14.0f) ? 1.0f : -1.0f;
+            bossYawRad = (titleCrossSign > 0.0f ? 0.0f : static_cast<float>(M_PI)) + bodyYawWave;
+        }
         Vector3 bossRotate = {
             bodyRoll,
-            bossBodyRotY_ * static_cast<float>(M_PI) / 180.0f + bodyYawWave,
+            bossYawRad,
             bodyPitchWave
         };
 
@@ -5232,8 +5774,10 @@ void GamePlayScene::Update() {
         Vector3 baseSpiderPos = Add(bossPos, Add(Scale(bossRailRight, wholeSpiderLateralSway * swayScale), Scale(bossRailDir, -roarForwardOffset)));
         // 胴体と8本の足の親フレームが絶対に離れないよう、上下バウンス・左右スウェイ・前後サージの基準座標(spiderSharedPos)を統一する
         Vector3 spiderSharedPos = Add(baseSpiderPos, Add(Scale(bossRailRight, bodySwayRight * swayScale), Scale(bossRailDir, bodySurgeDir * swayScale)));
-        // 胴体モデル(big+Spider.obj)の太い胸腹部が8本の足の真ん中にピタッと収まるよう、胴体を前方(プレイヤー側: -bossRailDir)へ 8.8m 寄せ、高さを -4.8m 密着させる
-        Vector3 bossBodyPos = Add(spiderSharedPos, Add(Scale(bossRailDir, -8.8f), Scale(bossRailUp, -4.8f)));
+        // 胴体モデル(big+Spider.obj)の太い胸腹部が8本の足の真ん中にピタッと収まるよう、胴体を頭側へ 8.8m 寄せ、高さを -4.8m 密着させる
+        Vector3 bossBodyPos = isTitleMode_
+            ? Add(spiderSharedPos, Add(Scale(bossRailRight, 8.8f * titleCrossSign), Scale(bossRailUp, -4.8f)))
+            : Add(spiderSharedPos, Add(Scale(bossRailDir, -8.8f), Scale(bossRailUp, -4.8f)));
         Vector3 bossLegsPos = spiderSharedPos;
 
         Matrix4x4 R_rail = MakeIdentity4x4();
@@ -5523,20 +6067,82 @@ void GamePlayScene::Update() {
             Vector3 scaledPivot = { 0.0f, bossLegPivotY_ * bossLegScale_, bossLegPivotZ_ * bossLegScale_ };
             Vector4 pivotV4 = { scaledPivot.x, scaledPivot.y, scaledPivot.z, 1.0f };
 
-            // 回転後のピボット変位を相殺し、足の付け根(scaledPivot)が頭胸部のソケット座標に固定されつつ、ステップに合わせて横方向へも伸縮するようにする
+            // 回転後のピボット変位を相殺し、足の付け根(scaledPivot)が頭胸部のソケット座標に固定されるようにする
             Vector4 rotV4 = Multiply(pivotV4, mRotate);
             Vector3 finalJointPos = Scale(finalOffset, bossScale_);
             finalJointPos.x -= rotV4.x;
             finalJointPos.y += stepSocketLiftY - rotV4.y;
             finalJointPos.z += ((i < 4) ? -stepLateralReach : stepLateralReach) - rotV4.z;
 
-            // 以前の正常な配置方式をベースにしつつ、ズレを打ち消した座標を適用
             Matrix4x4 legLocal = MakeAffineMatrix(legScale, legRotate, finalJointPos);
-
-            // スケールなしの胴体行列と合成することで、胴体スケール変更が足の大きさに影響するのを防止
             Matrix4x4 legWorld = Multiply(legLocal, bossWorldNoScale);
-
             bossLegTransformData_[i]->World = legWorld;
+        }
+
+        // 地面当たり判定：Assimp(ConvertToLeftHanded)でZ反転された実際の爪先代表点(Z=-0.365..-0.495)で最下端を計測し、
+        // 地面(kFloorY)を下回っていれば胴体と全8脚を滑らかに持ち上げてめり込みを完全に防ぐ
+        float globalMinLegY = 1e9f;
+        const Vector3 footSamples[6] = {
+            { -0.07f, -0.484f, -0.365f },
+            {  0.07f, -0.484f, -0.365f },
+            { -0.07f, -0.470f, -0.495f },
+            {  0.07f, -0.470f, -0.495f },
+            {  0.00f, -0.420f, -0.280f },
+            {  0.00f, -0.484f, -0.365f }
+        };
+        for (int i = 0; i < 8; ++i) {
+            if (!bossLegTransformData_[i]) continue;
+            for (int s = 0; s < 6; ++s) {
+                Vector4 wp = Multiply(Vector4{ footSamples[s].x, footSamples[s].y, footSamples[s].z, 1.0f }, bossLegTransformData_[i]->World);
+                if (wp.y < globalMinLegY) globalMinLegY = wp.y;
+            }
+        }
+        const float groundFloorY = isTitleMode_ ? (kFloorY - 2.4f) : (kFloorY + 0.15f);
+        float neededLift = (globalMinLegY < groundFloorY) ? (groundFloorY - globalMinLegY) : 0.0f;
+        if (isTitleMode_) {
+            // タイトル画面：足が地面から浮いて見えないよう、滑らかに接地高さへ追従させる（ピーク固定による浮き上がりを防止）
+            titleBossBaseLiftY_ = std::lerp(titleBossBaseLiftY_, neededLift, 0.12f);
+            float applyLift = titleBossBaseLiftY_;
+            if (applyLift > 0.0f) {
+                bossBodyTransformData_->World.m[3][1] += applyLift;
+                for (int i = 0; i < 8; ++i) {
+                    if (bossLegTransformData_[i]) {
+                        bossLegTransformData_[i]->World.m[3][1] += applyLift;
+                    }
+                }
+            }
+        } else if (neededLift > 0.0f) {
+            bossBodyTransformData_->World.m[3][1] += neededLift;
+            for (int i = 0; i < 8; ++i) {
+                if (bossLegTransformData_[i]) {
+                    bossLegTransformData_[i]->World.m[3][1] += neededLift;
+                }
+            }
+        }
+
+        // タイトル画面：前足・中足・後ろ足を含む全8脚(i = 0～7)が空中から地面を踏んだ瞬間に、その爪先の真下へ地割れと土煙を発生させる
+        if (isTitleMode_ && bossLegSwingSpeed_ > 0.0f) {
+            const float kAerialRatio = 0.46f;
+            for (int i = 0; i < 8; ++i) {
+                int pairIdx = (i < 4) ? i : (i - 4);
+                bool isGroupB = (i == 1 || i == 3 || i == 4 || i == 6);
+                float phaseCycle = (bossTime_ / (2.0f * static_cast<float>(M_PI))) + (isGroupB ? 0.5f : 0.0f) + static_cast<float>(pairIdx) * 0.06f;
+                float stepU = phaseCycle - std::floor(phaseCycle);
+                bool isAerial = (stepU < kAerialRatio);
+
+                // 全8脚が着地した瞬間（空中 -> 接地）を検出して地割れ＆砂埃を発生
+                if (bossLegWasAerial_[i] && !isAerial && bossLegTransformData_[i]) {
+                    Vector4 tipWorld = Multiply(Vector4{ 0.0f, -0.484f, -0.365f, 1.0f }, bossLegTransformData_[i]->World);
+                    std::uniform_real_distribution<float> radDist(20.0f, 27.0f);
+                    floorCracks_[floorCrackWriteIdx_] = { tipWorld.x, kFloorY, tipWorld.z, radDist(randomEngine_) };
+                    floorCrackWriteIdx_ = (floorCrackWriteIdx_ + 1) % 8;
+
+                    if (particleManager_) {
+                        particleManager_->EmitBossSmoke({ tipWorld.x, kFloorY + 0.3f, tipWorld.z }, 5);
+                    }
+                }
+                bossLegWasAerial_[i] = isAerial;
+            }
         }
     }
 
@@ -5635,6 +6241,19 @@ void GamePlayScene::Update() {
             if (!isPhaseIntroActive) {
                 enemy.stateTimer += kDeltaTime;
 
+                // ブーストやロックオン時でも雑魚敵とプレイヤーが近くなりすぎないための最小安全距離（レール前方距離）
+                const float kMinEnemySafeDist = isBoosting_ ? 95.0f : 75.0f;
+                Vector3 currentPlayerRailDir = GetRailDirection(fighterWorldZ_);
+
+                // 敵のワールド座標がプレイヤーの最小安全距離より内側に入り込んだ場合、レール前方へ押し戻すヘルパー
+                auto enforceMinEnemyDistance = [&](float minDist) {
+                    Vector3 toEnemy = Subtract(enemy.position, fighterWorldPos);
+                    float fwdDot = toEnemy.x * currentPlayerRailDir.x + toEnemy.y * currentPlayerRailDir.y + toEnemy.z * currentPlayerRailDir.z;
+                    if (fwdDot < minDist) {
+                        enemy.position = Add(enemy.position, Scale(currentPlayerRailDir, (minDist - fwdDot)));
+                    }
+                };
+
                 if (enemy.state == Enemy::State::kSideWait) {
                     // PHASE 2前およびボス戦前の残り4.5秒以内は、直後の演出でパッと消えてしまうのを防ぐため新しい雑魚敵が飛び出してこないようにする
                     bool isNearPhaseEnd = (kPhaseDuration - phaseTimer_) <= 4.5f;
@@ -5643,9 +6262,10 @@ void GamePlayScene::Update() {
                     if (!isNearPhaseEnd && distAlongRail > 0.0f && distAlongRail < 300.0f) {
                         enemy.state = Enemy::State::kAppear;
                         enemy.stateTimer = 0.0f;
-                        // 出現時のレール相対距離を記録 (最大120m)
-                        enemy.relativeZ = (std::min)(120.0f, distAlongRail);
-                        // 出現開始時の位置を記憶
+                        // 出現時のレール相対距離を記録 (最小安全距離以上～最大130mでクランプし、ブースト時の急接近を防ぐ)
+                        enemy.relativeZ = std::clamp(distAlongRail, kMinEnemySafeDist + 15.0f, 130.0f);
+                        // 出現開始時の位置を記憶（ブーストで既に近くに来ていたら前方へ補正）
+                        enforceMinEnemyDistance(kMinEnemySafeDist);
                         enemy.appearStartPos = enemy.position;
                     } else if (isNearPhaseEnd) {
                         // フェーズ終了間際にまだ待機中の敵はそのまま非アクティブ化する
@@ -5654,6 +6274,8 @@ void GamePlayScene::Update() {
                 }
                 else if (enemy.state == Enemy::State::kAppear) {
                     // 2. 中央へ移動: 待機位置からフォーメーション目標位置(wanderAnchor)に向けてイージング＋カーブで合流
+                    // ブースト中も含めて常に最小安全距離を確保
+                    enemy.relativeZ = (std::max)(enemy.relativeZ, kMinEnemySafeDist);
                     // wanderAnchorのレール累積距離を更新（プレイヤーとの相対累積距離を保持）
                     enemy.wanderAnchorRailProgress = fighterWorldZ_ + enemy.relativeZ;
                     // レール空間からワールド座標を再計算
@@ -5683,6 +6305,8 @@ void GamePlayScene::Update() {
                     float currentY = std::lerp(enemy.appearStartPos.y, enemy.wanderAnchor.y, rate) + heightOffset;
 
                     enemy.position = { currentX, currentY, currentZ };
+                    // 合流中もブーストによる急接近でプレイヤーと隙間が無くならないよう最小安全距離を保証
+                    enforceMinEnemyDistance(kMinEnemySafeDist);
 
                     // 飛び出す方向（左から右か、右から左か）に応じて機体をローリング（傾き）させる演出
                     float rollDir = (enemy.appearStartPos.x < enemy.wanderAnchor.x) ? -0.8f : 0.8f; // 約45度傾く
@@ -5701,12 +6325,15 @@ void GamePlayScene::Update() {
                     }
                 }
                 else if (enemy.state == Enemy::State::kWander) {
-                    // 3. 徘徊しながら後退: wanderAnchor の周囲を動きつつ、全体がZ軸手前(プレイヤー側)へ下がっていく
+                    // 3. 徘徊しながら後退: wanderAnchor の周囲を動きつつ、一定の安全距離を必ず保つ
                     enemy.wanderPhase += kDeltaTime * 2.5f;
                     
-                    // 相対Z距離を徐々に減らす (プレイヤーへ向けてゆっくり近づいてくる＝下がっていくように見せる)
-                    // 秒速 15m で距離が縮まる (3秒で 45m 接近)
+                    // 相対Z距離を徐々に減らすが、最小安全距離(75m / ブースト中95m)より手前には絶対に来ないよう下限クランプ
                     enemy.relativeZ -= 15.0f * kDeltaTime;
+                    if (enemy.relativeZ < kMinEnemySafeDist) {
+                        enemy.relativeZ = std::lerp(enemy.relativeZ, kMinEnemySafeDist, (std::min)(1.0f, kDeltaTime * 10.0f));
+                        enemy.relativeZ = (std::max)(enemy.relativeZ, kMinEnemySafeDist);
+                    }
                     enemy.wanderAnchorRailProgress = fighterWorldZ_ + enemy.relativeZ;
                     // レール空間からwanderAnchorワールド座標を再計算
                     {
@@ -5722,10 +6349,11 @@ void GamePlayScene::Update() {
                     enemy.position.x = enemy.wanderAnchor.x + std::cos(enemy.wanderPhase) * radiusX;
                     enemy.position.y = enemy.wanderAnchor.y + std::sin(enemy.wanderPhase * 1.3f) * radiusY;
                     enemy.position.z = enemy.wanderAnchor.z + std::sin(enemy.wanderPhase * 0.7f) * 3.0f;
+                    enforceMinEnemyDistance(kMinEnemySafeDist);
 
-                    // 中央出現から一定時間 (3.0秒) 経過したら特攻開始（フェーズ終了直前は早めに突進して画面内から離脱させる）
+                    // 中央出現から一定時間 (3.0秒) 経過したら特攻開始（ただしロックオン中・ブースト中は至近距離事故を防ぐため特攻しない）
                     float diveTriggerTime = ((kPhaseDuration - phaseTimer_) <= 2.2f) ? 0.5f : 3.0f;
-                    if (enemy.stateTimer >= diveTriggerTime) {
+                    if (enemy.stateTimer >= diveTriggerTime && !isLockOnMode_ && !isBoosting_) {
                         enemy.state = Enemy::State::kDive;
                         enemy.stateTimer = 0.0f;
                         // 自機位置に向けて特攻方向を計算 (Z追従を解除してその瞬間の位置へ突進)
@@ -5737,21 +6365,29 @@ void GamePlayScene::Update() {
                     }
                 }
                 else if (enemy.state == Enemy::State::kDive) {
-                    // 4. 特攻状態: プレイヤーに向けて直線的に高速突進 (Z追従なし)
-                    enemy.position = Add(enemy.position, Scale(enemy.diveDirection, enemy.speed * kDeltaTime));
-                    
-                    // 特攻中の回転
-                    enemy.rotate.z += kDeltaTime * 18.0f;
-                    enemy.rotate.x += kDeltaTime * 6.0f;
-                    enemy.rotate.y += kDeltaTime * 4.0f;
-                    
-                    // プレイヤーを通り過ぎてレール後方20m超えたら非生存化してリポップ対象に
-                    {
-                        Vector3 localRailDir = GetRailDirection(fighterWorldZ_);
-                        Vector3 toFighterRail = Subtract(enemy.position, fighterWorldPos);
-                        float behindDot = toFighterRail.x * (-localRailDir.x) + toFighterRail.y * (-localRailDir.y) + toFighterRail.z * (-localRailDir.z);
-                        if (behindDot > 20.0f) {
-                            enemy.isAlive = false;
+                    // ブースト中やロックオンモード中は、プレイヤーとの隙間がゼロになるのを防ぐため安全距離へ戻して徘徊に復帰
+                    if (isLockOnMode_ || isBoosting_) {
+                        enemy.state = Enemy::State::kWander;
+                        enemy.stateTimer = 0.0f;
+                        enemy.relativeZ = kMinEnemySafeDist;
+                        enemy.rotate = { 0.0f, 0.0f, 0.0f };
+                        enforceMinEnemyDistance(kMinEnemySafeDist);
+                    } else {
+                        // 4. 特攻状態: プレイヤーに向けて直線的に高速突進 (Z追従なし)
+                        enemy.position = Add(enemy.position, Scale(enemy.diveDirection, enemy.speed * kDeltaTime));
+                        
+                        // 特攻中の回転
+                        enemy.rotate.z += kDeltaTime * 18.0f;
+                        enemy.rotate.x += kDeltaTime * 6.0f;
+                        enemy.rotate.y += kDeltaTime * 4.0f;
+                        
+                        // プレイヤーを通り過ぎてレール後方20m超えたら非生存化してリポップ対象に
+                        {
+                            Vector3 toFighterRail = Subtract(enemy.position, fighterWorldPos);
+                            float behindDot = toFighterRail.x * (-currentPlayerRailDir.x) + toFighterRail.y * (-currentPlayerRailDir.y) + toFighterRail.z * (-currentPlayerRailDir.z);
+                            if (behindDot > 20.0f) {
+                                enemy.isAlive = false;
+                            }
                         }
                     }
                 }
@@ -5778,6 +6414,46 @@ void GamePlayScene::Update() {
             }
         }
 
+        if (isTitleMode_) {
+            // タイトル画面：十字路(S=300m)を雑魚蜘蛛たちが左右に横切って走る
+            Vector3 juziroPos = GetRailPosition(300.0f);
+            Vector3 juziroDir = GetRailDirection(300.0f);
+            Vector3 juziroRight = CalculateRailRight(juziroDir);
+
+            const int kTitleSpiders = (std::min)(10, static_cast<int>(kMaxEnemies));
+            for (int i = 0; i < kMaxEnemies; ++i) {
+                if (i < kTitleSpiders && i < static_cast<int>(enemies_.size())) {
+                    enemies_[i].isAlive = true;
+                    enemies_[i].state = Enemy::State::kWander;
+
+                    float dirSign = (i % 2 == 0) ? 1.0f : -1.0f;
+                    float speed = 22.0f + (i % 4) * 5.5f;
+                    float span = 260.0f;
+                    float u = std::fmod(randomEffectTime_ * speed + static_cast<float>(i) * 43.0f, span);
+                    float lat = (dirSign > 0.0f) ? (-130.0f + u) : (130.0f - u);
+                    float fwdOffset = -26.0f + static_cast<float>(i % 5) * 13.0f;
+
+                    Vector3 moveDir = Scale(juziroRight, dirSign);
+                    Vector3 pos = Add(juziroPos, Add(Scale(juziroRight, lat), Scale(juziroDir, fwdOffset)));
+                    pos.y = kFloorY + 1.8f + std::abs(std::sin(randomEffectTime_ * 14.0f + i * 1.3f)) * 0.45f;
+
+                    enemies_[i].position = pos;
+                    enemies_[i].scale = { 4.2f, 4.2f, 4.2f };
+
+                    float yaw = std::atan2(moveDir.x, moveDir.z) + static_cast<float>(M_PI);
+                    float scurryRoll = std::sin(randomEffectTime_ * 18.0f + i * 2.1f) * 0.12f;
+                    Matrix4x4 worldMatrix = MakeAffineMatrix(enemies_[i].scale, Vector3{ 0.0f, yaw, scurryRoll }, pos);
+                    enemyTransformData_[i]->World = worldMatrix;
+                    enemyTransformData_[i]->WVP = Multiply(worldMatrix, viewProjectionMatrix);
+                } else {
+                    if (i < static_cast<int>(enemies_.size())) {
+                        enemies_[i].isAlive = false;
+                    }
+                    enemyTransformData_[i]->World = MakeIdentity4x4();
+                    enemyTransformData_[i]->WVP = MakeIdentity4x4();
+                }
+            }
+        } else {
         for (int i = 0; i < kMaxEnemies; ++i) {
             if (enemies_[i].isAlive) {
                 // 敵の進行方向の決定 (特攻中は特攻方向、それ以外はレール進行方向の逆＝プレイヤーと対面する方向)
@@ -5831,6 +6507,7 @@ void GamePlayScene::Update() {
                 enemyTransformData_[i]->World = MakeIdentity4x4();
                 enemyTransformData_[i]->WVP = MakeIdentity4x4();
             }
+        }
         }
     } else {
         // ボス戦フェーズではすべての雑魚敵を完全に非表示にする
@@ -5919,7 +6596,7 @@ void GamePlayScene::Update() {
     if (sceneMode_ == SceneMode::kFighter) {
         if (aimingInstancingData_) {
             aimingInstancingData_->WVP = Multiply(aimingInstancingData_->World, viewProjectionMatrix);
-            aimingInstancingData_->color = { 1.0f, 1.0f, 1.0f, 1.0f };
+            aimingInstancingData_->color = aimReticleColor_;
             aimingInstancingData_->uvTransform = MakeIdentity4x4();
         }
     }
@@ -6752,6 +7429,7 @@ void GamePlayScene::Update() {
 
     // ── パーティクル/エフェクトエンジンの更新（画面外からの突入配置が完了するまではジェット噴射を出さない） ──
     bool hidePlayerForTransition = !isTitleMode_ && LoadingScreen::GetInstance()->ShouldHideInGamePlayer();
+    bool hidePlayerForCockpit = (lockOnCockpitBlend_ > 0.55f) || (isPlayerDeathSequence_ && hasPlayerDeathBigExplosion_);
     bool isPhaseIntroBoost = !isTitleMode_ && (phaseIntroTimer_ >= 0.35f && phaseIntroTimer_ < 2.15f);
     particleManager_->Update(
         viewProjectionMatrix,
@@ -6760,7 +7438,7 @@ void GamePlayScene::Update() {
         camera_->GetTransform().translate.z,
         fighterWorldPos,
         isBoosting_ || isPhaseIntroBoost,
-        (sceneMode_ == SceneMode::kFighter && !isBossDefeatedSequence_ && !hidePlayerForTransition),
+        (sceneMode_ == SceneMode::kFighter && !isBossDefeatedSequence_ && !hidePlayerForTransition && !hidePlayerForCockpit),
         currentEffect_,
         emitterPos_,
         leftJetPos,
@@ -7055,8 +7733,8 @@ void GamePlayScene::Draw() {
             // 地球・日本・東京の夜景フェーズは廃止し、最初からステージとボスの登場演出を描画する
             bool isIntroMapPhase = false;
 
-            // 自機(Fighter)描画（画面外から突っ込んできたプレイヤー機が定位置に配置されるまでは元から立っている方を非表示にする）
-            bool hidePlayerForTransition = !isTitleMode_ && LoadingScreen::GetInstance()->ShouldHideInGamePlayer();
+            // 自機(Fighter)描画（タイトルモード中および遷移開始直後は非表示）
+            bool hidePlayerForTransition = isTitleMode_ || LoadingScreen::GetInstance()->ShouldHideInGamePlayer() || (lockOnCockpitBlend_ > 0.55f) || (isPlayerDeathSequence_ && hasPlayerDeathBigExplosion_);
             if (fighterModel_ && !hidePlayerForTransition && !isIntroMapPhase) {
                 if (fighterTransformResource_) commandList->SetGraphicsRootConstantBufferView(1, fighterTransformResource_->GetGPUVirtualAddress());
                 if (directionalLightResource_) commandList->SetGraphicsRootConstantBufferView(4, directionalLightResource_->GetGPUVirtualAddress());
@@ -7378,10 +8056,10 @@ void GamePlayScene::Draw() {
                 }
             }
 
-            // 蜘蛛ボス（Big Spider）の描画（冒頭演出中およびボス戦フェーズのみ描画し、雑魚敵を追っているPhase 1 / Phase 2では映らないようにする）
-            if (!isTitleMode_ && isBossModelVisible_) {
+            // 蜘蛛ボス（Big Spider）の描画（タイトル背景・冒頭演出中およびボス戦フェーズで描画）
+            if (isBossModelVisible_) {
                 bool isBossIntro = (bossAppearanceTimer_ > 0.0f);
-                bool canDrawBoss = !isIntroMapPhase && (isBossIntro || currentPhase_ == GamePhase::kBossFight);
+                bool canDrawBoss = !isIntroMapPhase && (isTitleMode_ || isBossIntro || currentPhase_ == GamePhase::kBossFight);
 
                 if (canDrawBoss) {
                     if (directionalLightResource_) commandList->SetGraphicsRootConstantBufferView(4, directionalLightResource_->GetGPUVirtualAddress());
@@ -7471,10 +8149,8 @@ void GamePlayScene::Draw() {
             }
         }
         
-        // エイミング(レティクル)の描画 (ボス登場演出中・撃破演出中および画面外からの突入配置中は非表示)
-        bool isBossIntro = (bossAppearanceTimer_ > 0.0f);
-        bool hideReticleForTransition = !isTitleMode_ && LoadingScreen::GetInstance()->ShouldHideInGamePlayer();
-        if (!isBossIntro && !isBossDefeatedSequence_ && !isTitleMode_ && !hideReticleForTransition && graphicsPipeline_ && graphicsPipeline_->GetRootSignature()) {
+        // エイミング(レティクル)はボスや敵の3Dモデルに遮られないよう、下の2D HUD最前面レイヤーで描画する
+        if (false) {
             commandList->SetGraphicsRootSignature(graphicsPipeline_->GetRootSignature());
             commandList->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
             if (graphicsPipeline_->GetPipelineState(kBlendModeNormal)) {
@@ -8026,6 +8702,563 @@ void GamePlayScene::Draw() {
                     // 4. 間違えたルートを選択した際、画面全体を徐々に暗くしてゲームオーバーへ遷移する暗転オーバーレイ
                     if (cornerState_ == CornerTurnState::kTurningWrong && wrongRouteDarkenAlpha_ > 0.001f) {
                         drawCornerCentered(cornerUiSprites_[47].get(), 0.0f, 0.0f, clientW + 40.0f, clientH + 40.0f, 0.0f, { 0.0f, 0.0f, 0.0f, wrongRouteDarkenAlpha_ });
+                    }
+                }
+            }
+
+            // ── ロックオンモード（戦闘機コックピットHUD・接続ライン・ターゲットマーカー・クールタイムゲージ）の描画 ──
+            if (sceneMode_ == SceneMode::kFighter && !isTitleMode_ && !isBossDefeatedSequence_ && !(bossAppearanceTimer_ > 0.0f) && !(phaseIntroTimer_ >= 0.0f)) {
+                float clientW = static_cast<float>(WinApp::kClientWidth);
+                float clientH = static_cast<float>(WinApp::kClientHeight);
+                float halfClientW = clientW * 0.5f;
+                float halfClientH = clientH * 0.5f;
+                Matrix4x4 projectionSprite = MakeOrthographicMatrix(-halfClientW, halfClientH, halfClientW, -halfClientH, 0.0f, 100.0f);
+                Matrix4x4 viewProjSprite = Multiply(MakeIdentity4x4(), projectionSprite);
+
+                if (graphicsPipeline_ && graphicsPipeline_->GetSpriteRootSignature() && graphicsPipeline_->GetSpritePipelineState()) {
+                    commandList->SetGraphicsRootSignature(graphicsPipeline_->GetSpriteRootSignature());
+                    commandList->SetPipelineState(graphicsPipeline_->GetSpritePipelineState());
+
+                    auto drawHudCentered = [&](Sprite* sp, float cx, float cy, float w, float h, float rotZ, const Vector4& col) {
+                        if (!sp || w <= 0.1f || h <= 0.1f || col.w <= 0.001f) return;
+                        float sx = w;
+                        float sy = -h;
+                        float cosR = std::cos(rotZ);
+                        float sinR = std::sin(rotZ);
+                        sp->transform.scale = { sx, sy, 1.0f };
+                        sp->transform.rotate = { 0.0f, 0.0f, rotZ };
+                        sp->transform.translate = {
+                            cx - (0.5f * sx * cosR + 0.5f * sy * sinR),
+                            cy - (-0.5f * sx * sinR + 0.5f * sy * cosR),
+                            0.0f
+                        };
+                        sp->SetColor(col);
+                        sp->Draw(commandList, viewProjSprite);
+                    };
+
+                    // 1. 戦闘機コックピット視点HUDオーバーレイ（lockOnCockpitBlend_ に応じてフェード）
+                    if (lockOnCockpitBlend_ > 0.01f) {
+                        float alpha = lockOnCockpitBlend_;
+                        float pulse = 0.5f + 0.5f * std::sin(lockOnTimer_ * 12.0f);
+                        Vector4 hudCyan = { 0.12f, 0.92f, 1.0f, 0.78f * alpha };
+                        Vector4 hudCyanDim = { 0.10f, 0.80f, 0.95f, 0.42f * alpha };
+                        Vector4 canopyDark = { 0.02f, 0.05f, 0.09f, 0.72f * alpha };
+
+                        // 極薄のシアン・コックピットバイザーティント
+                        drawHudCentered(lockOnHudSprites_[0].get(), 0.0f, 0.0f, clientW, clientH, 0.0f, { 0.05f, 0.35f, 0.50f, 0.09f * alpha });
+
+                        // 上下のキャノピー枠フレーム
+                        drawHudCentered(lockOnHudSprites_[1].get(), 0.0f,  halfClientH - 18.0f, clientW, 36.0f, 0.0f, canopyDark);
+                        drawHudCentered(lockOnHudSprites_[2].get(), 0.0f, -halfClientH + 26.0f, clientW, 52.0f, 0.0f, canopyDark);
+
+                        // 左右の斜めキャノピー支柱（戦闘機の操縦席フレーム感）
+                        drawHudCentered(lockOnHudSprites_[3].get(), -halfClientW + 85.0f, halfClientH - 150.0f, 22.0f, 380.0f,  0.42f, canopyDark);
+                        drawHudCentered(lockOnHudSprites_[4].get(),  halfClientW - 85.0f, halfClientH - 150.0f, 22.0f, 380.0f, -0.42f, canopyDark);
+
+                        // 四隅のシアン発光L字HUDブラケット
+                        const float bX = 430.0f;
+                        const float bY = 235.0f;
+                        const float bLen = 68.0f;
+                        const float bThick = 3.5f;
+                        // 左上
+                        drawHudCentered(lockOnHudSprites_[5].get(), -bX + bLen * 0.5f,  bY, bLen, bThick, 0.0f, hudCyan);
+                        drawHudCentered(lockOnHudSprites_[6].get(), -bX,  bY - bLen * 0.5f, bThick, bLen, 0.0f, hudCyan);
+                        // 右上
+                        drawHudCentered(lockOnHudSprites_[7].get(),  bX - bLen * 0.5f,  bY, bLen, bThick, 0.0f, hudCyan);
+                        drawHudCentered(lockOnHudSprites_[8].get(),  bX,  bY - bLen * 0.5f, bThick, bLen, 0.0f, hudCyan);
+                        // 左下
+                        drawHudCentered(lockOnHudSprites_[9].get(), -bX + bLen * 0.5f, -bY, bLen, bThick, 0.0f, hudCyan);
+                        drawHudCentered(lockOnHudSprites_[10].get(), -bX, -bY + bLen * 0.5f, bThick, bLen, 0.0f, hudCyan);
+                        // 右下
+                        drawHudCentered(lockOnHudSprites_[11].get(),  bX - bLen * 0.5f, -bY, bLen, bThick, 0.0f, hudCyan);
+                        drawHudCentered(lockOnHudSprites_[12].get(),  bX, -bY + bLen * 0.5f, bThick, bLen, 0.0f, hudCyan);
+
+                        // 左右のピッチラダー（戦闘機HUDの計器目盛り）
+                        drawHudCentered(lockOnHudSprites_[13].get(), -280.0f, 0.0f, 2.5f, 240.0f, 0.0f, hudCyanDim);
+                        drawHudCentered(lockOnHudSprites_[14].get(),  280.0f, 0.0f, 2.5f, 240.0f, 0.0f, hudCyanDim);
+                        drawHudCentered(lockOnHudSprites_[15].get(), -292.0f,  60.0f, 22.0f, 2.5f, 0.0f, hudCyan);
+                        drawHudCentered(lockOnHudSprites_[16].get(), -292.0f, -60.0f, 22.0f, 2.5f, 0.0f, hudCyan);
+                        drawHudCentered(lockOnHudSprites_[17].get(),  292.0f,  60.0f, 22.0f, 2.5f, 0.0f, hudCyan);
+                        drawHudCentered(lockOnHudSprites_[18].get(),  292.0f, -60.0f, 22.0f, 2.5f, 0.0f, hudCyan);
+
+                        // 上部センターライン
+                        drawHudCentered(lockOnHudSprites_[19].get(), 0.0f, bY + 12.0f, 220.0f, 2.5f, 0.0f, hudCyanDim);
+                        drawHudCentered(lockOnHudSprites_[20].get(), 0.0f, bY + 12.0f, 18.0f, 10.0f, 0.0f, { 1.0f, 0.65f, 0.15f, (0.75f + 0.25f * pulse) * alpha });
+
+                        // 5秒カウントダウンゲージ（画面中央下部）
+                        if (isLockOnMode_) {
+                            float remainRatio = std::clamp(1.0f - (lockOnTimer_ / kLockOnMaxDuration), 0.0f, 1.0f);
+                            const float barW = 420.0f;
+                            const float barH = 14.0f;
+                            const float barY = -halfClientH + 62.0f;
+
+                            drawHudCentered(lockOnHudSprites_[21].get(), 0.0f, barY, barW + 6.0f, barH + 6.0f, 0.0f, { 0.15f, 0.90f, 1.0f, 0.85f * alpha });
+                            drawHudCentered(lockOnHudSprites_[22].get(), 0.0f, barY, barW, barH, 0.0f, { 0.04f, 0.07f, 0.12f, 0.92f * alpha });
+
+                            Vector4 barColor = (remainRatio > 0.4f)
+                                ? Vector4{ 0.15f, 0.95f, 1.0f, 0.96f * alpha }
+                                : ((remainRatio > 0.2f)
+                                    ? Vector4{ 1.0f, 0.82f, 0.15f, 0.98f * alpha }
+                                    : Vector4{ 1.0f, 0.22f, 0.18f, (0.80f + 0.20f * pulse) * alpha });
+                            float fillW = barW * remainRatio;
+                            if (fillW > 1.0f) {
+                                drawHudCentered(lockOnHudSprites_[23].get(), -barW * 0.5f + fillW * 0.5f, barY, fillW, barH - 2.0f, 0.0f, barColor);
+                            }
+                        }
+                    }
+
+                    auto drawHudCenteredCustomSrv = [&](Sprite* sp, D3D12_GPU_DESCRIPTOR_HANDLE srv, float cx, float cy, float w, float h, float rotZ, const Vector4& col) {
+                        if (!sp || w <= 0.1f || h <= 0.1f || col.w <= 0.001f) return;
+                        float sx = w;
+                        float sy = -h;
+                        float cosR = std::cos(rotZ);
+                        float sinR = std::sin(rotZ);
+                        sp->transform.scale = { sx, sy, 1.0f };
+                        sp->transform.rotate = { 0.0f, 0.0f, rotZ };
+                        sp->transform.translate = {
+                            cx - (0.5f * sx * cosR + 0.5f * sy * sinR),
+                            cy - (-0.5f * sx * sinR + 0.5f * sy * cosR),
+                            0.0f
+                        };
+                        sp->SetColor(col);
+                        sp->DrawCustomSrv(commandList, viewProjSprite, srv);
+                    };
+
+                    // コンボ数に応じたヒートアップカラーを返すヘルパー
+                    auto getComboColor = [](int count) -> Vector3 {
+                        if (count <= 2) return { 0.15f, 0.95f, 1.0f }; // シアン
+                        if (count <= 4) return { 1.0f, 0.88f, 0.18f }; // ゴールド
+                        if (count <= 7) return { 1.0f, 0.45f, 0.10f }; // 灼熱オレンジ
+                        return { 1.0f, 0.15f, 0.55f };                 // 極限マゼンタ
+                    };
+
+                    // 1.5. ボス戦のロックオンモード中：ランダム配置された5箇所の未ロック弱点ノードを視認性高く描画
+                    if (isLockOnMode_ && currentPhase_ == GamePhase::kBossFight && hasBossLockOnNodes_ && bossHP_ > 0.0f && camera_) {
+                        const Matrix4x4& camVP = camera_->GetViewProjectionMatrix();
+                        float bodyBounce = (bossLegSwingSpeed_ > 0.0f) ? (std::sin(bossTime_ * 2.0f) * bossBodyBounceRange_) : 0.0f;
+                        Vector3 bossCenterPos = GetBossPosition(bodyBounce, 0.0f, 0.0f);
+
+                        for (int n = 0; n < kNumBossLockOnNodes; ++n) {
+                            if (bossLockOnNodes_[n].isLocked) continue;
+                            Vector3 nodeWorld = Add(bossCenterPos, bossLockOnNodes_[n].localOffset);
+                            Vector4 clip = Multiply(Vector4{ nodeWorld.x, nodeWorld.y, nodeWorld.z, 1.0f }, camVP);
+                            if (clip.w <= 0.1f) continue;
+
+                            float sx = (clip.x / clip.w) * halfClientW;
+                            float sy = (clip.y / clip.w) * halfClientH;
+                            float pulse = 0.5f + 0.5f * std::sin(lockOnTimer_ * 8.0f + bossLockOnNodes_[n].pulsePhase);
+                            float size = 62.0f + 12.0f * pulse;
+                            float rot = lockOnTimer_ * 2.2f + bossLockOnNodes_[n].pulsePhase;
+                            drawHudCentered(bossNodeHintSprites_[n].get(), sx, sy, size, size, rot,
+                                { 1.0f, 0.90f, 0.22f, 0.72f + 0.25f * pulse });
+                        }
+                    }
+
+                    // 2. ロックオンした敵同士を繋ぐ2層ネオンライン・エネルギーパルス・ターゲットマーカー・順番数字
+                    if (isLockOnMode_ && !lockOnTargets_.empty() && camera_) {
+                        const Matrix4x4& camVP = camera_->GetViewProjectionMatrix();
+                        float bodyBounce = (bossLegSwingSpeed_ > 0.0f) ? (std::sin(bossTime_ * 2.0f) * bossBodyBounceRange_) : 0.0f;
+                        Vector3 bossCenterPos = GetBossPosition(bodyBounce, 0.0f, 0.0f);
+                        int totalCombo = static_cast<int>(lockOnTargets_.size());
+                        Vector3 comboCol = getComboColor(totalCombo);
+
+                        struct LockScreenNode {
+                            float x;
+                            float y;
+                            int orderNum;
+                            float animTimer;
+                        };
+                        std::vector<LockScreenNode> screenNodes;
+                        screenNodes.reserve(lockOnTargets_.size());
+
+                        for (size_t i = 0; i < lockOnTargets_.size() && i < static_cast<size_t>(kMaxLockOnTargets); ++i) {
+                            const auto& lt = lockOnTargets_[i];
+                            Vector3 worldPos = {};
+                            bool valid = false;
+                            if (lt.isBoss && currentPhase_ == GamePhase::kBossFight && bossHP_ > 0.0f) {
+                                worldPos = Add(bossCenterPos, lt.bossOffset);
+                                valid = true;
+                            } else if (!lt.isBoss && lt.enemyIndex >= 0 && lt.enemyIndex < static_cast<int>(enemies_.size()) && enemies_[lt.enemyIndex].isAlive) {
+                                worldPos = enemies_[lt.enemyIndex].position;
+                                valid = true;
+                            }
+                            if (!valid) continue;
+
+                            Vector4 clip = Multiply(Vector4{ worldPos.x, worldPos.y, worldPos.z, 1.0f }, camVP);
+                            if (clip.w <= 0.1f) continue;
+
+                            float sx = (clip.x / clip.w) * halfClientW;
+                            float sy = (clip.y / clip.w) * halfClientH;
+                            screenNodes.push_back({ sx, sy, static_cast<int>(i) + 1, lt.lockAnimTimer });
+                        }
+
+                        // 2a. 繋げた順番に2層ネオンライン（外側グロー＋内側高輝度コア）＆走る光球パルスを描画
+                        for (size_t i = 0; i + 1 < screenNodes.size() && i < static_cast<size_t>(kMaxLockOnTargets); ++i) {
+                            float dx = screenNodes[i + 1].x - screenNodes[i].x;
+                            float dy = screenNodes[i + 1].y - screenNodes[i].y;
+                            float len = std::sqrt(dx * dx + dy * dy);
+                            if (len > 2.0f) {
+                                float cx = (screenNodes[i].x + screenNodes[i + 1].x) * 0.5f;
+                                float cy = (screenNodes[i].y + screenNodes[i + 1].y) * 0.5f;
+                                float rotZ = -std::atan2(dy, dx);
+                                float linePulse = 0.75f + 0.25f * std::sin(lockOnTimer_ * 16.0f - static_cast<float>(i) * 1.1f);
+
+                                // 外側ネオングロー帯
+                                drawHudCentered(lockOnLineGlowSprites_[i].get(), cx, cy, len, 14.0f + 4.0f * linePulse, rotZ,
+                                    { comboCol.x, comboCol.y, comboCol.z, 0.38f * linePulse });
+                                // 内側超高輝度コアライン
+                                drawHudCentered(lockOnLineSprites_[i].get(), cx, cy, len, 4.0f, rotZ,
+                                    { 0.92f + 0.08f * comboCol.x, 0.95f + 0.05f * comboCol.y, 1.0f, 0.96f });
+
+                                // ライン上を高速に駆け抜けるエネルギーパルス球（1体目→2体目→…の連鎖感を演出）
+                                float pulseT = std::fmod(lockOnTimer_ * 3.8f - static_cast<float>(i) * 0.28f, 1.0f);
+                                if (pulseT < 0.0f) pulseT += 1.0f;
+                                float px = std::lerp(screenNodes[i].x, screenNodes[i + 1].x, pulseT);
+                                float py = std::lerp(screenNodes[i].y, screenNodes[i + 1].y, pulseT);
+                                float pSize = 24.0f + 8.0f * std::sin(pulseT * static_cast<float>(M_PI));
+                                drawHudCentered(lockOnPulseSprites_[i].get(), px, py, pSize, pSize, 0.0f,
+                                    { 1.0f, 0.98f, 0.85f, 0.95f });
+                            }
+                        }
+
+                        // 最後にロックした敵から現在のマウスカーソル位置へガイドライン（2層）を接続
+                        if (!screenNodes.empty()) {
+                            const auto& lastPt = screenNodes.back();
+                            float dx = lockOnCursorScreenPos_.x - lastPt.x;
+                            float dy = lockOnCursorScreenPos_.y - lastPt.y;
+                            float len = std::sqrt(dx * dx + dy * dy);
+                            if (len > 4.0f) {
+                                float cx = (lastPt.x + lockOnCursorScreenPos_.x) * 0.5f;
+                                float cy = (lastPt.y + lockOnCursorScreenPos_.y) * 0.5f;
+                                float rotZ = -std::atan2(dy, dx);
+                                drawHudCentered(lockOnLineGlowSprites_[kMaxLockOnTargets].get(), cx, cy, len, 10.0f, rotZ,
+                                    { comboCol.x, comboCol.y, comboCol.z, 0.24f });
+                                drawHudCentered(lockOnLineSprites_[kMaxLockOnTargets].get(), cx, cy, len, 2.5f, rotZ,
+                                    { 1.0f, 0.88f, 0.45f, 0.78f });
+                            }
+                        }
+
+                        // 2b. 各ターゲット上の衝撃波リング・四隅ロックオン爪（挟み込み）・二重ターゲット枠・接続番号を描画
+                        for (size_t i = 0; i < screenNodes.size() && i < static_cast<size_t>(kMaxLockOnTargets); ++i) {
+                            const auto& node = screenNodes[i];
+
+                            // ロック瞬間の衝撃波リング（0.35秒かけて大きく広がって消える）
+                            if (node.animTimer < 0.35f) {
+                                float rt = node.animTimer / 0.35f;
+                                float easeOut = 1.0f - (1.0f - rt) * (1.0f - rt);
+                                float rippleSize = std::lerp(42.0f, 175.0f, easeOut);
+                                float rippleAlpha = (1.0f - rt) * 0.88f;
+                                drawHudCentered(lockOnRippleSprites_[i].get(), node.x, node.y, rippleSize, rippleSize, 0.0f,
+                                    { comboCol.x, comboCol.y, comboCol.z, rippleAlpha });
+                            }
+
+                            // ガシャン！と閉じて挟み込む四隅のロックオン爪ブラケット
+                            float clampT = std::clamp(node.animTimer / 0.14f, 0.0f, 1.0f);
+                            float clampEase = 1.0f - (1.0f - clampT) * (1.0f - clampT) * (1.0f - clampT);
+                            float pulseOffset = 3.0f * std::sin(lockOnTimer_ * 14.0f + static_cast<float>(i));
+                            float bracketDist = std::lerp(66.0f, 28.0f, clampEase) + pulseOffset;
+                            float bracketSize = std::lerp(36.0f, 24.0f, clampEase);
+                            const float bOffX[4] = { -1.0f,  1.0f,  1.0f, -1.0f };
+                            const float bOffY[4] = {  1.0f,  1.0f, -1.0f, -1.0f };
+                            const float bRot[4]  = {  0.0f,  static_cast<float>(M_PI) * 0.5f, static_cast<float>(M_PI), -static_cast<float>(M_PI) * 0.5f };
+                            for (int c = 0; c < 4; ++c) {
+                                drawHudCentered(
+                                    lockOnBracketSprites_[i][c].get(),
+                                    node.x + bOffX[c] * bracketDist,
+                                    node.y + bOffY[c] * bracketDist,
+                                    bracketSize, bracketSize, bRot[c],
+                                    { 1.0f, 0.96f, 0.85f, 0.98f }
+                                );
+                            }
+
+                            // 外側：回転するターゲット照準（aiming.png）
+                            float popT = std::clamp(node.animTimer / 0.16f, 0.0f, 1.0f);
+                            float markerSize = std::lerp(138.0f, 76.0f, popT) + 6.0f * std::sin(lockOnTimer_ * 12.0f + static_cast<float>(i));
+                            float markerRot = lockOnTimer_ * 3.8f + static_cast<float>(i) * 0.7f;
+                            drawHudCentered(lockOnMarkerSprites_[i].get(), node.x, node.y, markerSize, markerSize, markerRot,
+                                { comboCol.x, comboCol.y, comboCol.z, 0.98f });
+
+                            // 内側：逆回転するひし形ロックオンコア枠（lock_diamond.png）
+                            float innerSize = std::lerp(96.0f, 54.0f, popT) - 4.0f * std::sin(lockOnTimer_ * 12.0f + static_cast<float>(i));
+                            float innerRot = -lockOnTimer_ * 5.0f + static_cast<float>(i) * 0.5f;
+                            drawHudCentered(lockOnInnerDiamondSprites_[i].get(), node.x, node.y, innerSize, innerSize, innerRot,
+                                { 1.0f, 0.35f, 0.18f, 0.95f });
+
+                            // 各ターゲットの右上に接続番号（1, 2, ... 16）を表示
+                            int num = node.orderNum;
+                            float numX = node.x + 42.0f;
+                            float numY = node.y + 36.0f;
+                            float numScale = std::lerp(1.55f, 1.0f, popT);
+                            if (num >= 10) {
+                                int tens = (num / 10) % 10;
+                                int ones = num % 10;
+                                auto srvT = TextureManager::GetInstance()->GetSrvHandleGPU("number/" + std::to_string(tens) + ".png");
+                                auto srvO = TextureManager::GetInstance()->GetSrvHandleGPU("number/" + std::to_string(ones) + ".png");
+                                drawHudCenteredCustomSrv(lockOnOrderNumSprites_[i][0].get(), srvT, numX - 9.0f * numScale, numY, 22.0f * numScale, 28.0f * numScale, 0.0f, { 1.0f, 0.98f, 0.90f, 0.98f });
+                                drawHudCenteredCustomSrv(lockOnOrderNumSprites_[i][1].get(), srvO, numX + 9.0f * numScale, numY, 22.0f * numScale, 28.0f * numScale, 0.0f, { 1.0f, 0.98f, 0.90f, 0.98f });
+                            } else {
+                                auto srvO = TextureManager::GetInstance()->GetSrvHandleGPU("number/" + std::to_string(num) + ".png");
+                                drawHudCenteredCustomSrv(lockOnOrderNumSprites_[i][1].get(), srvO, numX, numY, 24.0f * numScale, 30.0f * numScale, 0.0f, { 1.0f, 0.98f, 0.90f, 0.98f });
+                            }
+                        }
+                    }
+
+                    // 2.5. 大コンボカウンター＆チェーンヒートバー（ロックオン中 ＆ フィニッシュ後の余韻1.6秒間表示！）
+                    int displayCombo = isLockOnMode_ ? static_cast<int>(lockOnTargets_.size()) : ((lockOnComboFinishTimer_ > 0.0f) ? lockOnComboFinishCount_ : 0);
+                    if (displayCombo > 0) {
+                        bool isFinishBanner = !isLockOnMode_;
+                        float bannerAlpha = 1.0f;
+                        if (isFinishBanner) {
+                            // フィニッシュ直後は明るく強調し、後半0.5秒でフェードアウト
+                            bannerAlpha = std::clamp(lockOnComboFinishTimer_ / 0.5f, 0.0f, 1.0f);
+                        }
+
+                        // バウンドアニメーション（新しく繋いだ瞬間・フィニッシュ瞬間に大きく弾む！）
+                        float popT = std::clamp(lockOnComboPopTimer_ / 0.24f, 0.0f, 1.0f);
+                        float bounceScale = 1.0f + 0.65f * (1.0f - popT) * (1.0f - popT);
+                        if (isFinishBanner) {
+                            bounceScale *= 1.15f;
+                        }
+
+                        Vector3 comboCol = getComboColor(displayCombo);
+                        // 右端の操作ガイドパネルと重ならないよう少し左側に配置
+                        float comboX = halfClientW - 295.0f;
+                        float comboY = halfClientH - 165.0f;
+
+                        // コンボ背景アクセントプレート（斜めカット風のエネルギーバー）
+                        drawHudCentered(lockOnHudSprites_[27].get(), comboX, comboY - 56.0f, 210.0f, 10.0f, 0.0f,
+                            { 0.04f, 0.07f, 0.12f, 0.85f * bannerAlpha });
+                        float heatRatio = std::clamp(static_cast<float>(displayCombo) / 8.0f, 0.0f, 1.0f);
+                        float heatW = 206.0f * heatRatio;
+                        drawHudCentered(lockOnHudSprites_[28].get(), comboX - 103.0f + heatW * 0.5f, comboY - 56.0f, heatW, 6.0f, 0.0f,
+                            { comboCol.x, comboCol.y, comboCol.z, 0.96f * bannerAlpha });
+
+                        // 繋いだ数だけ光るコンボドット（最大12セグメント）
+                        int showDots = (std::min)(displayCombo, 12);
+                        for (int d = 0; d < showDots; ++d) {
+                            float dotX = (comboX - 96.0f) + static_cast<float>(d) * 17.5f;
+                            drawHudCentered(lockOnHudSprites_[29 + d].get(), dotX, comboY - 72.0f, 12.0f, 7.0f, 0.0f,
+                                { comboCol.x, comboCol.y, comboCol.z, 0.95f * bannerAlpha });
+                        }
+
+                        // 大コンボ数字本体＆残像ゴースト（number/big0.png ～ big9.png）
+                        float digitW = 72.0f * bounceScale;
+                        float digitH = 96.0f * bounceScale;
+                        float ghostT = std::clamp(lockOnComboPopTimer_ / 0.30f, 0.0f, 1.0f);
+                        float ghostScale = bounceScale * std::lerp(1.05f, 1.95f, ghostT);
+                        float ghostAlpha = (1.0f - ghostT) * 0.65f * bannerAlpha;
+
+                        if (displayCombo >= 10) {
+                            int tens = (displayCombo / 10) % 10;
+                            int ones = displayCombo % 10;
+                            auto srvT = TextureManager::GetInstance()->GetSrvHandleGPU("number/big" + std::to_string(tens) + ".png");
+                            auto srvO = TextureManager::GetInstance()->GetSrvHandleGPU("number/big" + std::to_string(ones) + ".png");
+                            float spacing = 34.0f * bounceScale;
+
+                            if (ghostAlpha > 0.01f) {
+                                drawHudCenteredCustomSrv(lockOnComboGhostSprites_[0].get(), srvT, comboX - spacing, comboY, 72.0f * ghostScale, 96.0f * ghostScale, 0.0f,
+                                    { comboCol.x, comboCol.y, comboCol.z, ghostAlpha });
+                                drawHudCenteredCustomSrv(lockOnComboGhostSprites_[1].get(), srvO, comboX + spacing, comboY, 72.0f * ghostScale, 96.0f * ghostScale, 0.0f,
+                                    { comboCol.x, comboCol.y, comboCol.z, ghostAlpha });
+                            }
+                            drawHudCenteredCustomSrv(lockOnComboDigitSprites_[0].get(), srvT, comboX - spacing, comboY, digitW, digitH, 0.0f,
+                                { comboCol.x, comboCol.y, comboCol.z, 0.98f * bannerAlpha });
+                            drawHudCenteredCustomSrv(lockOnComboDigitSprites_[1].get(), srvO, comboX + spacing, comboY, digitW, digitH, 0.0f,
+                                { comboCol.x, comboCol.y, comboCol.z, 0.98f * bannerAlpha });
+                        } else {
+                            auto srvO = TextureManager::GetInstance()->GetSrvHandleGPU("number/big" + std::to_string(displayCombo) + ".png");
+                            if (ghostAlpha > 0.01f) {
+                                drawHudCenteredCustomSrv(lockOnComboGhostSprites_[1].get(), srvO, comboX, comboY, 72.0f * ghostScale, 96.0f * ghostScale, 0.0f,
+                                    { comboCol.x, comboCol.y, comboCol.z, ghostAlpha });
+                            }
+                            drawHudCenteredCustomSrv(lockOnComboDigitSprites_[1].get(), srvO, comboX, comboY, digitW, digitH, 0.0f,
+                                { comboCol.x, comboCol.y, comboCol.z, 0.98f * bannerAlpha });
+                        }
+                    }
+
+                    // 3. ロックオンクールタイムゲージ（通常時に右端操作パネルの直下へ表示：ラベル＋残り秒数カウントダウン付き）
+                    const float panelW = 166.0f;
+                    const float panelH = 548.0f;
+                    const float panelX = halfClientW - 92.0f;
+                    const float panelY = 34.0f;
+
+                    if (!isLockOnMode_) {
+                        float chargeRatio = std::clamp(1.0f - (lockOnCooldownTimer_ / kLockOnCooldownDuration), 0.0f, 1.0f);
+                        bool isReady = (lockOnCooldownTimer_ <= 0.001f);
+                        const float cdW = 156.0f;
+                        const float cdH = 14.0f;
+                        const float cdX = panelX;
+                        const float cdY = -halfClientH + 34.0f;
+
+                        // クールタイム専用の半透明背景プレート（ラベルとゲージをひとまとめに分かりやすく枠囲み）
+                        drawHudCentered(lockOnHudSprites_[41].get(), cdX, cdY + 14.0f, panelW, 56.0f, 0.0f, { 0.02f, 0.05f, 0.10f, 0.78f });
+
+                        if (isReady) {
+                            float readyPulse = 0.78f + 0.22f * std::sin(controlUiTime_ * 6.0f);
+                            drawHudCentered(lockOnReadyLabelSprite_.get(), cdX, cdY + 24.0f, 152.0f, 24.0f, 0.0f, { 0.20f, 0.98f, 1.0f, readyPulse });
+                        } else {
+                            drawHudCentered(lockOnCtLabelSprite_.get(), cdX - 24.0f, cdY + 24.0f, 108.0f, 22.0f, 0.0f, { 1.0f, 0.65f, 0.22f, 0.98f });
+                            // 残り秒数（15 → 1）を数字スプライトでくっきり表示
+                            int remainSec = static_cast<int>(std::ceil(lockOnCooldownTimer_));
+                            remainSec = std::clamp(remainSec, 1, 99);
+                            float numX = cdX + 52.0f;
+                            float numY = cdY + 24.0f;
+                            if (remainSec >= 10) {
+                                int tens = (remainSec / 10) % 10;
+                                int ones = remainSec % 10;
+                                auto srvT = TextureManager::GetInstance()->GetSrvHandleGPU("number/" + std::to_string(tens) + ".png");
+                                auto srvO = TextureManager::GetInstance()->GetSrvHandleGPU("number/" + std::to_string(ones) + ".png");
+                                drawHudCenteredCustomSrv(lockOnCtDigitSprites_[0].get(), srvT, numX - 7.5f, numY, 17.0f, 22.0f, 0.0f, { 1.0f, 0.85f, 0.35f, 0.98f });
+                                drawHudCenteredCustomSrv(lockOnCtDigitSprites_[1].get(), srvO, numX + 7.5f, numY, 17.0f, 22.0f, 0.0f, { 1.0f, 0.85f, 0.35f, 0.98f });
+                            } else {
+                                auto srvO = TextureManager::GetInstance()->GetSrvHandleGPU("number/" + std::to_string(remainSec) + ".png");
+                                drawHudCenteredCustomSrv(lockOnCtDigitSprites_[1].get(), srvO, numX, numY, 18.0f, 23.0f, 0.0f, { 1.0f, 0.85f, 0.35f, 0.98f });
+                            }
+                        }
+
+                        Vector4 frameCol = isReady
+                            ? Vector4{ 0.15f, 0.95f, 1.0f, 0.95f }
+                            : Vector4{ 1.0f, 0.58f, 0.18f, 0.85f };
+                        drawHudCentered(lockOnHudSprites_[24].get(), cdX, cdY, cdW + 4.0f, cdH + 4.0f, 0.0f, frameCol);
+                        drawHudCentered(lockOnHudSprites_[25].get(), cdX, cdY, cdW, cdH, 0.0f, { 0.05f, 0.08f, 0.12f, 0.90f });
+
+                        float fillW = cdW * chargeRatio;
+                        if (fillW > 1.0f) {
+                            Vector4 fillCol = isReady
+                                ? Vector4{ 0.15f, 0.95f, 1.0f, 0.95f }
+                                : Vector4{ 1.0f, 0.52f, 0.12f, 0.95f };
+                            drawHudCentered(lockOnHudSprites_[26].get(), cdX - cdW * 0.5f + fillW * 0.5f, cdY, fillW, cdH - 2.0f, 0.0f, fillCol);
+                        }
+                    }
+
+                    // 4. 画面右端のプレイヤー操作ガイドUI（WASD移動・マウス照準・左クリック射撃・Qモード切替・SHIFTブースト）
+                    if (cornerState_ == CornerTurnState::kNone) {
+                        // 半透明サイバーHUDパネル背景＆外枠
+                        drawHudCentered(controlUiPanelBg_.get(), panelX, panelY, panelW, panelH, 0.0f, { 0.02f, 0.05f, 0.10f, 0.68f });
+                        Vector4 borderCol = isLockOnMode_
+                            ? Vector4{ 1.0f, 0.58f, 0.15f, 0.75f }
+                            : Vector4{ 0.15f, 0.88f, 1.0f, 0.68f };
+                        drawHudCentered(controlUiPanelBorders_[0].get(), panelX, panelY + panelH * 0.5f, panelW, 2.5f, 0.0f, borderCol);
+                        drawHudCentered(controlUiPanelBorders_[1].get(), panelX, panelY - panelH * 0.5f, panelW, 2.5f, 0.0f, borderCol);
+                        drawHudCentered(controlUiPanelBorders_[2].get(), panelX - panelW * 0.5f, panelY, 2.5f, panelH, 0.0f, borderCol);
+                        drawHudCentered(controlUiPanelBorders_[3].get(), panelX + panelW * 0.5f, panelY, 2.5f, panelH, 0.0f, borderCol);
+
+                        // セクション区切り線
+                        const float divY[4] = { 180.0f, 70.0f, -40.0f, -148.0f };
+                        for (int d = 0; d < 4; ++d) {
+                            drawHudCentered(controlUiDividers_[d].get(), panelX, divY[d], panelW - 22.0f, 1.5f, 0.0f, { 0.35f, 0.78f, 0.95f, 0.30f });
+                        }
+
+                        // ── セクション1: WASD 移動（実キー押下連動＋アイドル時デモ押し込み） ──
+                        {
+                            float secY = 238.0f;
+                            bool pW = input_->IsKeyPressed(DIK_W);
+                            bool pA = input_->IsKeyPressed(DIK_A);
+                            bool pS = input_->IsKeyPressed(DIK_S);
+                            bool pD = input_->IsKeyPressed(DIK_D);
+                            bool anyWasd = pW || pA || pS || pD;
+                            int demoKey = static_cast<int>(std::fmod(controlUiTime_ * 1.8f, 4.0f)); // 0:W, 1:D, 2:S, 3:A
+                            float demoPress = 0.5f + 0.5f * std::sin(controlUiTime_ * 1.8f * 2.0f * static_cast<float>(M_PI) - static_cast<float>(M_PI) * 0.5f);
+
+                            auto drawKeyAnimated = [&](Sprite* sp, float kx, float ky, float kw, float kh, bool pressed, bool isDemoTarget) {
+                                float pressAmt = pressed ? 1.0f : (isDemoTarget ? demoPress * 0.72f : 0.0f);
+                                float dy = -4.5f * pressAmt;
+                                float sc = 1.0f - 0.06f * pressAmt;
+                                Vector4 col = pressed
+                                    ? Vector4{ 0.20f, 1.0f, 1.0f, 1.0f }
+                                    : (isDemoTarget
+                                        ? Vector4{ std::lerp(0.85f, 0.35f, pressAmt), std::lerp(0.92f, 1.0f, pressAmt), 1.0f, 0.98f }
+                                        : Vector4{ 0.78f, 0.86f, 0.95f, 0.88f });
+                                drawHudCentered(sp, kx, ky + dy, kw * sc, kh * sc, 0.0f, col);
+                            };
+
+                            drawKeyAnimated(controlUiKeyW_.get(), panelX,         secY + 28.0f, 34.0f, 34.0f, pW, !anyWasd && demoKey == 0);
+                            drawKeyAnimated(controlUiKeyA_.get(), panelX - 36.0f, secY - 7.0f,  34.0f, 34.0f, pA, !anyWasd && demoKey == 3);
+                            drawKeyAnimated(controlUiKeyS_.get(), panelX,         secY - 7.0f,  34.0f, 34.0f, pS, !anyWasd && demoKey == 2);
+                            drawKeyAnimated(controlUiKeyD_.get(), panelX + 36.0f, secY - 7.0f,  34.0f, 34.0f, pD, !anyWasd && demoKey == 1);
+                            drawHudCentered(controlUiLabelMove_.get(), panelX, secY - 40.0f, 132.0f, 24.0f, 0.0f, { 0.92f, 0.97f, 1.0f, 0.95f });
+                        }
+
+                        // ── セクション2: マウス ターゲット操作（実マウス移動連動＋8の字アイドル動き） ──
+                        {
+                            float secY = 128.0f;
+                            float idleX = std::sin(controlUiTime_ * 2.4f) * 9.0f;
+                            float idleY = std::sin(controlUiTime_ * 4.8f) * 4.5f;
+                            float realMoveLen = std::sqrt(controlUiMouseOffset_.x * controlUiMouseOffset_.x + controlUiMouseOffset_.y * controlUiMouseOffset_.y);
+                            float realBlend = std::clamp(realMoveLen / 3.0f, 0.0f, 1.0f);
+                            float mx = std::lerp(idleX, controlUiMouseOffset_.x, realBlend);
+                            float my = std::lerp(idleY, controlUiMouseOffset_.y, realBlend);
+
+                            float arrowPulse = 0.65f + 0.35f * std::sin(controlUiTime_ * 5.0f);
+                            drawHudCentered(controlUiAimArrows_.get(), panelX, secY + 10.0f, 70.0f, 70.0f, 0.0f, { 0.25f, 0.95f, 1.0f, 0.85f * arrowPulse });
+                            drawHudCentered(controlUiAimMouse_.get(), panelX + mx, secY + 10.0f + my, 36.0f, 45.0f, 0.0f, { 0.95f, 0.98f, 1.0f, 0.98f });
+                            drawHudCentered(controlUiLabelAim_.get(), panelX, secY - 40.0f, 132.0f, 24.0f, 0.0f, { 0.92f, 0.97f, 1.0f, 0.95f });
+                        }
+
+                        // ── セクション3: マウス 左クリック 弾発射（実クリック連動＋周期クリック演出） ──
+                        {
+                            float secY = 18.0f;
+                            bool mouseLeftDown = input_->IsMousePressed(0);
+                            float demoCycle = std::fmod(controlUiTime_, 1.15f);
+                            bool demoClicking = (demoCycle < 0.24f);
+                            bool activeClick = mouseLeftDown || (controlUiClickAnim_ < 0.45f) || demoClicking;
+                            float clickPress = mouseLeftDown ? 1.0f : (demoClicking ? std::sin((demoCycle / 0.24f) * static_cast<float>(M_PI)) : (1.0f - std::clamp(controlUiClickAnim_ / 0.45f, 0.0f, 1.0f)));
+
+                            float mY = secY + 10.0f - 2.5f * clickPress;
+                            drawHudCentered(controlUiShotMouse_.get(), panelX, mY, 38.0f, 48.0f, 0.0f, { 0.92f, 0.96f, 1.0f, 0.96f });
+                            if (activeClick) {
+                                Vector4 clickCol = mouseLeftDown
+                                    ? Vector4{ 1.0f, 0.28f, 0.20f, 0.98f }
+                                    : Vector4{ 1.0f, 0.62f, 0.18f, 0.92f * clickPress };
+                                drawHudCentered(controlUiShotLClick_.get(), panelX, mY, 38.0f, 48.0f, 0.0f, clickCol);
+
+                                float ripT = mouseLeftDown ? controlUiClickAnim_ : (demoClicking ? (demoCycle / 0.24f) : controlUiClickAnim_);
+                                if (ripT < 1.0f) {
+                                    float ripSize = std::lerp(14.0f, 48.0f, ripT);
+                                    drawHudCentered(controlUiShotRipple_.get(), panelX - 10.0f, mY + 12.0f, ripSize, ripSize, 0.0f,
+                                        { 1.0f, 0.48f, 0.18f, (1.0f - ripT) * 0.85f });
+                                }
+                            }
+                            drawHudCentered(controlUiLabelShot_.get(), panelX, secY - 40.0f, 132.0f, 24.0f, 0.0f, { 0.92f, 0.97f, 1.0f, 0.95f });
+                        }
+
+                        // ── セクション4: SHIFT ブースト（実Shift押下＆ブースト連動＋押し込みデモ） ──
+                        {
+                            float secY = -92.0f;
+                            bool pShift = input_->IsKeyPressed(DIK_LSHIFT) || isBoosting_;
+                            float shiftDemo = (!pShift) ? (std::max)(0.0f, std::sin(controlUiTime_ * 3.0f + 1.2f)) : 0.0f;
+                            float pressAmt = pShift ? 1.0f : shiftDemo * 0.65f;
+                            Vector4 shiftCol = pShift
+                                ? Vector4{ 1.0f, 0.88f, 0.22f, 1.0f }
+                                : Vector4{ std::lerp(0.85f, 0.30f, pressAmt), std::lerp(0.92f, 0.98f, pressAmt), 1.0f, 0.95f };
+                            drawHudCentered(controlUiKeyShift_.get(), panelX, secY + 10.0f - 4.5f * pressAmt, 96.0f * (1.0f - 0.05f * pressAmt), 42.0f * (1.0f - 0.05f * pressAmt), 0.0f, shiftCol);
+                            drawHudCentered(controlUiLabelBoost_.get(), panelX, secY - 36.0f, 144.0f, 24.0f, 0.0f,
+                                pShift ? Vector4{ 1.0f, 0.92f, 0.35f, 0.98f } : Vector4{ 0.92f, 0.97f, 1.0f, 0.95f });
+                        }
+
+                        // ── セクション5: Q モード切替（クールタイムゲージの直上に配置し連動性を分かりやすく！） ──
+                        {
+                            float secY = -198.0f;
+                            bool pQ = input_->IsKeyPressed(DIK_Q);
+                            bool qReady = (lockOnCooldownTimer_ <= 0.001f);
+                            float qDemo = (qReady && !isLockOnMode_) ? (std::max)(0.0f, std::sin(controlUiTime_ * 3.8f)) : 0.0f;
+                            float pressAmt = (pQ || isLockOnMode_) ? 1.0f : qDemo * 0.65f;
+                            Vector4 qCol = isLockOnMode_
+                                ? Vector4{ 1.0f, 0.55f, 0.12f, 1.0f }
+                                : (qReady
+                                    ? Vector4{ std::lerp(0.85f, 0.20f, pressAmt), 0.98f, 1.0f, 0.98f }
+                                    : Vector4{ 0.42f, 0.46f, 0.52f, 0.72f });
+                            drawHudCentered(controlUiKeyQ_.get(), panelX, secY + 10.0f - 4.5f * pressAmt, 44.0f * (1.0f - 0.06f * pressAmt), 44.0f * (1.0f - 0.06f * pressAmt), 0.0f, qCol);
+                            drawHudCentered(controlUiLabelLockOn_.get(), panelX, secY - 38.0f, 146.0f, 24.0f, 0.0f,
+                                isLockOnMode_ ? Vector4{ 1.0f, 0.75f, 0.25f, 0.98f } : Vector4{ 0.92f, 0.97f, 1.0f, 0.95f });
+                        }
+                    }
+
+                    // 5. 最前面2D照準レティクル（従来の3D照準と同じ見かけサイズ136pxで、ボスや敵の体に隠れず常に鮮明に表示）
+                    bool hideReticleForTransition2D = LoadingScreen::GetInstance()->ShouldHideInGamePlayer();
+                    if (!isPlayerDeathSequence_ && !hideReticleForTransition2D && aimReticle2DSprite_) {
+                        float retSize = isLockOnMode_ ? 148.0f : 136.0f;
+                        drawHudCentered(aimReticle2DSprite_.get(), lockOnCursorScreenPos_.x, lockOnCursorScreenPos_.y, retSize, retSize, 0.0f, aimReticleColor_);
                     }
                 }
             }
@@ -8732,7 +9965,7 @@ void GamePlayScene::UpdateDemo(float deltaTime) {
             randomParamData_->isMultiplyNoise = false;
         }
     } else {
-        if (activePostProcess_ == kRandom) {
+        if (activePostProcess_ == kRandom && !isPlayerDeathSequence_) {
             activePostProcess_ = kNone;
         }
     }
@@ -9741,40 +10974,42 @@ Vector3 GamePlayScene::GetBossPosition(float bodyBounce, float dropOffset, float
     Vector3 railRight = Normalize(Vector3{ railDir.z, 0.0f, -railDir.x });
     Vector3 railUp = Cross(railDir, railRight);
     
-    // ── 曲がり角（S=800m）でのアクロバティックジャンプ ──
+    // ── 曲がり角（S=800m）でのアクロバティックジャンプ（タイトル時はジャンプせず地上移動） ──
     float yJumpOffset = 0.0f;
-    float cornerS = 800.0f;
-    
-    // フェーズ定義
-    float prepStart = cornerS - 100.0f; // 700m地点から溜め開始
-    float jumpStart = cornerS - 55.0f;  // 745m地点から踏み切り
-    float jumpEnd   = cornerS + 110.0f; // 910m地点着地 (曲がり切ってから遠くに降りる)
-    float landEnd   = cornerS + 150.0f; // 950m地点通常高度に復帰
-    
-    float maxSink = -18.0f; // 最大沈み込み量
-    
-    if (bossProgress >= prepStart && bossProgress < jumpStart) {
-        // 1. 溜め（沈み込み）フェーズ
-        float u = (bossProgress - prepStart) / (jumpStart - prepStart);
-        yJumpOffset = maxSink * std::sin(u * static_cast<float>(M_PI) * 0.5f);
-    } 
-    else if (bossProgress >= jumpStart && bossProgress <= jumpEnd) {
-        // 2. 大ジャンプフェーズ (頂点である cornerS=800m で最高高度120mに達する非対称放物線)
-        float maxJumpHeight = 120.0f;
-        if (bossProgress < cornerS) {
-            // 上昇中 (745m 〜 800m、幅55m)
-            float t = (bossProgress - cornerS) / 55.0f; // -1.0 ➔ 0.0
-            yJumpOffset = maxJumpHeight * (1.0f - t * t * t * t) + maxSink * (t * t);
-        } else {
-            // 下降中 (800m 〜 910m、幅110m、長くゆっくり滞空する)
-            float t = (bossProgress - cornerS) / 110.0f; // 0.0 ➔ 1.0
-            yJumpOffset = maxJumpHeight * (1.0f - t * t * t * t) + maxSink * (t * t);
+    if (!isTitleMode_) {
+        float cornerS = 800.0f;
+        
+        // フェーズ定義
+        float prepStart = cornerS - 100.0f; // 700m地点から溜め開始
+        float jumpStart = cornerS - 55.0f;  // 745m地点から踏み切り
+        float jumpEnd   = cornerS + 110.0f; // 910m地点着地 (曲がり切ってから遠くに降りる)
+        float landEnd   = cornerS + 150.0f; // 950m地点通常高度に復帰
+        
+        float maxSink = -18.0f; // 最大沈み込み量
+        
+        if (bossProgress >= prepStart && bossProgress < jumpStart) {
+            // 1. 溜め（沈み込み）フェーズ
+            float u = (bossProgress - prepStart) / (jumpStart - prepStart);
+            yJumpOffset = maxSink * std::sin(u * static_cast<float>(M_PI) * 0.5f);
+        } 
+        else if (bossProgress >= jumpStart && bossProgress <= jumpEnd) {
+            // 2. 大ジャンプフェーズ (頂点である cornerS=800m で最高高度120mに達する非対称放物線)
+            float maxJumpHeight = 120.0f;
+            if (bossProgress < cornerS) {
+                // 上昇中 (745m 〜 800m、幅55m)
+                float t = (bossProgress - cornerS) / 55.0f; // -1.0 ➔ 0.0
+                yJumpOffset = maxJumpHeight * (1.0f - t * t * t * t) + maxSink * (t * t);
+            } else {
+                // 下降中 (800m 〜 910m、幅110m、長くゆっくり滞空する)
+                float t = (bossProgress - cornerS) / 110.0f; // 0.0 ➔ 1.0
+                yJumpOffset = maxJumpHeight * (1.0f - t * t * t * t) + maxSink * (t * t);
+            }
+        } 
+        else if (bossProgress > jumpEnd && bossProgress <= landEnd) {
+            // 3. 着地衝撃吸収・復帰フェーズ
+            float v = (bossProgress - jumpEnd) / (landEnd - jumpEnd);
+            yJumpOffset = maxSink * (1.0f - v) * (1.0f - v);
         }
-    } 
-    else if (bossProgress > jumpEnd && bossProgress <= landEnd) {
-        // 3. 着地衝撃吸収・復帰フェーズ
-        float v = (bossProgress - jumpEnd) / (landEnd - jumpEnd);
-        yJumpOffset = maxSink * (1.0f - v) * (1.0f - v);
     }
     
     float relativeY = (bossYOffset_ + 20.0f) + bodyBounce + dropOffset + yAttackOffset + yJumpOffset;
@@ -9827,6 +11062,145 @@ bool GamePlayScene::GetTransitionPlayerTarget(
         outFighterWorld.m[3][2]
     };
     return true;
+}
+
+void GamePlayScene::ExecuteLockOnBarrage(const Vector3& fighterWorldPos, const Vector3& playerRailRight, const Vector3& playerRailUp) {
+    // ロックオンモード終了＆15秒のクールタイム開始
+    isLockOnMode_ = false;
+    isLockOnDragging_ = false;
+    hasBossLockOnNodes_ = false;
+    lockOnTimer_ = 0.0f;
+    lockOnCooldownTimer_ = kLockOnCooldownDuration;
+
+    if (lockOnTargets_.empty()) {
+        return;
+    }
+
+    float bodyBounce = (bossLegSwingSpeed_ > 0.0f) ? (std::sin(bossTime_ * 2.0f) * bossBodyBounceRange_) : 0.0f;
+    Vector3 bossCenterPos = GetBossPosition(bodyBounce, 0.0f, 0.0f);
+
+    // コンボフィニッシュ余韻表示を開始（1.6秒間、画面に最終コンボ数を大きく表示！）
+    int totalCount = static_cast<int>(lockOnTargets_.size());
+    lockOnComboFinishCount_ = totalCount;
+    lockOnComboFinishTimer_ = 1.6f;
+    lockOnComboPopTimer_ = 0.0f;
+
+    // ボスの弱点ノードを繋げた数(1～5)に応じて1箇所あたりのダメージ倍率が大きく上昇！
+    // 1個:20(計20) / 2個:25(計50) / 3個:32(計96) / 4個:40(計160) / 5個フルコンボ:50(計250!)
+    float perBossNodeDamage = 20.0f;
+    if (totalCount == 2) perBossNodeDamage = 25.0f;
+    else if (totalCount == 3) perBossNodeDamage = 32.0f;
+    else if (totalCount == 4) perBossNodeDamage = 40.0f;
+    else if (totalCount >= 5) perBossNodeDamage = 50.0f;
+
+    // 繋いだ順番に 0.055 秒間隔で超高速連鎖爆破させるキューを構築
+    constexpr float kChainInterval = 0.055f;
+    Vector3 prevPos = fighterWorldPos;
+    bool hasPrev = false;
+    for (size_t i = 0; i < lockOnTargets_.size(); ++i) {
+        const auto& lt = lockOnTargets_[i];
+        LockOnBarrageItem item{};
+        item.isBoss = lt.isBoss;
+        item.enemyIndex = lt.enemyIndex;
+        item.bossOffset = lt.bossOffset;
+        item.prevWorldPos = prevPos;
+        item.hasPrevPos = hasPrev;
+        item.delayTimer = static_cast<float>(i) * kChainInterval;
+        item.chainOrder = static_cast<int>(i) + 1;
+        item.bossDamage = perBossNodeDamage;
+        lockOnBarrageQueue_.push_back(item);
+
+        if (lt.isBoss) {
+            prevPos = Add(bossCenterPos, lt.bossOffset);
+            hasPrev = true;
+        } else if (lt.enemyIndex >= 0 && lt.enemyIndex < static_cast<int>(enemies_.size())) {
+            prevPos = enemies_[lt.enemyIndex].position;
+            hasPrev = true;
+        }
+    }
+
+    lockOnTargets_.clear();
+
+    // 1体目（delayTimer == 0.0f）を即座に発火させる
+    UpdateLockOnBarrageQueue(0.0f, fighterWorldPos, playerRailRight, playerRailUp);
+}
+
+void GamePlayScene::UpdateLockOnBarrageQueue(float deltaTime, const Vector3& fighterWorldPos, const Vector3& playerRailRight, const Vector3& playerRailUp) {
+    if (lockOnBarrageQueue_.empty()) {
+        return;
+    }
+
+    Vector3 leftWing  = Add(fighterWorldPos, Add(Scale(playerRailRight, -2.5f), Scale(playerRailUp, 0.8f)));
+    Vector3 rightWing = Add(fighterWorldPos, Add(Scale(playerRailRight,  2.5f), Scale(playerRailUp, 0.8f)));
+
+    float bodyBounce = (bossLegSwingSpeed_ > 0.0f) ? (std::sin(bossTime_ * 2.0f) * bossBodyBounceRange_) : 0.0f;
+    Vector3 bossCenterPos = GetBossPosition(bodyBounce, 0.0f, 0.0f);
+
+    for (auto it = lockOnBarrageQueue_.begin(); it != lockOnBarrageQueue_.end(); ) {
+        it->delayTimer -= deltaTime;
+        if (it->delayTimer > 0.0f) {
+            ++it;
+            continue;
+        }
+
+        Vector3 launchOrigin = (it->chainOrder % 2 == 1) ? leftWing : rightWing;
+        Vector3 chainCol = (it->chainOrder <= 2) ? Vector3{ 0.15f, 0.95f, 1.0f }
+            : ((it->chainOrder <= 4) ? Vector3{ 1.0f, 0.88f, 0.18f }
+            : ((it->chainOrder <= 7) ? Vector3{ 1.0f, 0.45f, 0.10f }
+            : Vector3{ 1.0f, 0.15f, 0.55f }));
+
+        bool triggered = false;
+        if (it->isBoss) {
+            if (currentPhase_ == GamePhase::kBossFight && bossHP_ > 0.0f) {
+                Vector3 impactPos = Add(bossCenterPos, it->bossOffset);
+                bossHP_ = (std::max)(0.0f, bossHP_ - it->bossDamage);
+                if (particleManager_) {
+                    particleManager_->EmitLaserThread(launchOrigin, impactPos);
+                    if (it->hasPrevPos) {
+                        particleManager_->EmitLaserThread(it->prevWorldPos, impactPos);
+                    }
+                    particleManager_->EmitMultiLayerExplosion(impactPos, 1.40f);
+                    particleManager_->EmitMegaRing(impactPos, chainCol);
+                    particleManager_->EmitCustomSparks(impactPos, 105.0f, 20, chainCol, 0.35f);
+                }
+                triggered = true;
+            }
+        } else if (it->enemyIndex >= 0 && it->enemyIndex < static_cast<int>(enemies_.size())) {
+            auto& enemy = enemies_[it->enemyIndex];
+            if (enemy.isAlive) {
+                Vector3 deathPos = enemy.position;
+                enemy.hp = 0.0f;
+                enemy.isAlive = false;
+
+                if (particleManager_) {
+                    particleManager_->EmitLaserThread(launchOrigin, deathPos);
+                    if (it->hasPrevPos) {
+                        particleManager_->EmitLaserThread(it->prevWorldPos, deathPos);
+                    }
+                    particleManager_->EmitMultiLayerExplosion(deathPos, 1.65f);
+                    particleManager_->EmitMegaRing(deathPos, chainCol);
+                    particleManager_->EmitSlash(deathPos, 95.0f, 16, chainCol);
+                    particleManager_->EmitCustomSparks(deathPos, 120.0f, 26, { 1.0f, 0.78f, 0.25f }, 0.4f);
+                }
+                triggered = true;
+            }
+        }
+
+        if (triggered) {
+            float shakePower = (std::min)(4.2f, 1.4f + it->chainOrder * 0.35f);
+            cameraShakeTimer_ = 0.18f;
+            cameraShakeTimeMax_ = 0.18f;
+            cameraShakeIntensity_ = shakePower;
+            activeShakeIntensity_ = shakePower;
+            if (useImpactFlash_) {
+                flashAlpha_ = (std::max)(flashAlpha_, (std::min)(0.30f, 0.12f + it->chainOrder * 0.02f));
+                flashColor_ = { chainCol.x, chainCol.y, chainCol.z, 1.0f };
+            }
+            PlaySE(jumpSE_, false, (std::min)(1.6f, 1.05f + it->chainOrder * 0.08f));
+        }
+
+        it = lockOnBarrageQueue_.erase(it);
+    }
 }
 
 

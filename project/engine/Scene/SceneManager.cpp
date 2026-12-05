@@ -35,8 +35,9 @@ void SceneManager::ChangeScene(const std::string& sceneName) {
         return;
     }
 
-    // ゲーム本編（GAMEPLAY）以外（GAMEOVER / CLEAR / TITLE）への遷移はロード画面演出を挟まず次フレームで即座に切り替える
-    if (sceneName != "GAMEPLAY") {
+    // ゲーム本編（GAMEPLAY）への遷移、またはクリア画面（CLEAR）からタイトル（TITLE）への遷移はロード画面を経由する
+    bool useLoadingScreen = (sceneName == "GAMEPLAY") || (previousSceneName_ == "CLEAR" && sceneName == "TITLE");
+    if (!useLoadingScreen) {
         nextScene_ = sceneFactory_->CreateScene(currentSceneName_);
         isLoading_ = false;
         isLoadCompleted_ = false;
@@ -49,6 +50,11 @@ void SceneManager::ChangeScene(const std::string& sceneName) {
     isLoadCompleted_ = false;
 
     LoadingScreen::GetInstance()->Initialize();
+    if (sceneName == "GAMEPLAY") {
+        LoadingScreen::GetInstance()->SetExitPattern(LoadingScreen::ExitPattern::kMultiSlashGlassShatter);
+    } else {
+        LoadingScreen::GetInstance()->SetExitPattern(LoadingScreen::ExitPattern::kReverseSlashSplitLeftRight);
+    }
     LoadingScreen::GetInstance()->Reset();
 }
 

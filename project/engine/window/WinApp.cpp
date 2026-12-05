@@ -27,26 +27,46 @@ void WinApp::Initialize(const wchar_t* title) {
     // ウィンドウクラスの登録
     RegisterClassW(&wc_);
 
-    // ウィンドウサイズの矩形を定義
-    RECT wrc = { 0, 0, kClientWidth, kClientHeight };
+    // exe直接起動時（デバッガ未接続時）はボーダーレスフルスクリーン、VSデバッグ実行時は1280x720ウィンドウで起動
+    bool isFullscreenExe = !IsDebuggerPresent();
+    if (isFullscreenExe) {
+        int screenW = GetSystemMetrics(SM_CXSCREEN);
+        int screenH = GetSystemMetrics(SM_CYSCREEN);
+        hwnd_ = CreateWindowW(
+            wc_.lpszClassName,
+            title_.c_str(),
+            WS_POPUP,
+            0,
+            0,
+            screenW,
+            screenH,
+            nullptr,
+            nullptr,
+            wc_.hInstance,
+            nullptr
+        );
+    } else {
+        // ウィンドウサイズの矩形を定義
+        RECT wrc = { 0, 0, kClientWidth, kClientHeight };
 
-    // クライアント領域を元に実際のウィンドウサイズへ調整
-    AdjustWindowRect(&wrc, WS_OVERLAPPEDWINDOW, false);
+        // クライアント領域を元に実際のウィンドウサイズへ調整
+        AdjustWindowRect(&wrc, WS_OVERLAPPEDWINDOW, false);
 
-    // ウィンドウの生成
-    hwnd_ = CreateWindowW(
-        wc_.lpszClassName,
-        title_.c_str(),
-        WS_OVERLAPPEDWINDOW,
-        CW_USEDEFAULT,
-        CW_USEDEFAULT,
-        wrc.right - wrc.left,
-        wrc.bottom - wrc.top,
-        nullptr,
-        nullptr,
-        wc_.hInstance,
-        nullptr
-    );
+        // ウィンドウの生成
+        hwnd_ = CreateWindowW(
+            wc_.lpszClassName,
+            title_.c_str(),
+            WS_OVERLAPPEDWINDOW,
+            CW_USEDEFAULT,
+            CW_USEDEFAULT,
+            wrc.right - wrc.left,
+            wrc.bottom - wrc.top,
+            nullptr,
+            nullptr,
+            wc_.hInstance,
+            nullptr
+        );
+    }
 
     // ウィンドウを表示
     ShowWindow(hwnd_, SW_SHOW);
@@ -79,6 +99,14 @@ bool WinApp::ProcessMessage() {
     return endRequest_;
 }
 
+void WinApp::SetCursorVisible(bool visible) {
+    if (cursorVisible_ == visible) {
+        return;
+    }
+    cursorVisible_ = visible;
+    SetCursor(cursorVisible_ ? LoadCursor(nullptr, IDC_ARROW) : nullptr);
+}
+
 LRESULT CALLBACK WinApp::WindowProc(HWND hwnd, UINT msg, WPARAM wparam, LPARAM lparam) {
     // ImGuiにメッセージを渡す（ここが最重要：これがないとImGuiが操作できない）
     if (ImGui_ImplWin32_WndProcHandler(hwnd, msg, wparam, lparam)) {
@@ -87,6 +115,12 @@ LRESULT CALLBACK WinApp::WindowProc(HWND hwnd, UINT msg, WPARAM wparam, LPARAM l
 
     // 通常のメッセージ処理
     switch (msg) {
+    case WM_SETCURSOR:
+        if (!GetInstance()->cursorVisible_ && LOWORD(lparam) == HTCLIENT) {
+            SetCursor(nullptr);
+            return TRUE;
+        }
+        break;
     case WM_MOUSEWHEEL:
         GetInstance()->wheelDelta_ += GET_WHEEL_DELTA_WPARAM(wparam);
         return 0;

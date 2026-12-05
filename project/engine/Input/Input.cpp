@@ -54,14 +54,35 @@ void Input::Finalize() {
 
 // 2. 毎フレーム処理
 void Input::Update() {
-    // キーボードの入力を取得開始 (制御権の取得)
+    // --- マウス状態の更新 (ウィンドウがフォアグラウンドの時のみボタン入力を受け付ける) ---
+    HWND hwnd = WinApp::GetInstance()->GetHwnd();
+    bool isActiveWindow = (hwnd != nullptr && GetForegroundWindow() == hwnd);
+
+    constexpr int kMouseVKeys[3] = { VK_LBUTTON, VK_RBUTTON, VK_MBUTTON };
+    for (int i = 0; i < 3; ++i) {
+        prevMouseButtons_[i] = mouseButtons_[i];
+        mouseButtons_[i] = isActiveWindow && ((GetAsyncKeyState(kMouseVKeys[i]) & 0x8000) != 0);
+    }
+
+    POINT cursorPos{};
+    if (GetCursorPos(&cursorPos) && hwnd != nullptr) {
+        ScreenToClient(hwnd, &cursorPos);
+        mousePos_.x = static_cast<float>(cursorPos.x);
+        mousePos_.y = static_cast<float>(cursorPos.y);
+    }
+
+    // マウスホイールの更新
+    wheelDelta_ = WinApp::GetInstance()->GetWheelDelta();
+    WinApp::GetInstance()->ResetWheelDelta();
+
+    // --- キーボードの入力を取得開始 (制御権の取得) ---
     HRESULT hr = keyboard_->Acquire();
 
     // デバイスがロストしているか、他のアプリが制御している場合は再試行
     if (hr == DIERR_INPUTLOST || hr == DIERR_NOTACQUIRED) {
         hr = keyboard_->Acquire();
         if (FAILED(hr)) {
-            // それでも失敗したら、今フレームの更新は諦める
+            // それでも失敗したら、今フレームのキーボード更新は諦める
             wasAcquired_ = false;
             return;
         }
@@ -87,10 +108,6 @@ void Input::Update() {
         std::memcpy(prevKeys_, keys_, sizeof(keys_));
         std::memcpy(keys_, currentKeys, sizeof(keys_));
     }
-
-    // マウスホイールの更新
-    wheelDelta_ = WinApp::GetInstance()->GetWheelDelta();
-    WinApp::GetInstance()->ResetWheelDelta();
 }
 
 // 3. 条件判定のための bool 型関数 (Press)
@@ -112,23 +129,25 @@ bool Input::IsKeyReleased(uint8_t keyCode) {
 }
 
 // ===========================================
-// ★追加: マウスボタンの判定 (Windows APIを使用)
+// ★追加: マウスボタンの判定 (Press / Trigger / Release)
 // ===========================================
 bool Input::IsMousePressed(int buttonNumber) {
-    int vKey = 0;
-
-    // 引数に応じて仮想キーコードを設定
-    if (buttonNumber == 0) {
-        vKey = VK_LBUTTON; // 左クリック
-    } else if (buttonNumber == 1) {
-        vKey = VK_RBUTTON; // 右クリック
-    } else if (buttonNumber == 2) {
-        vKey = VK_MBUTTON; // 中クリック
-    } else {
-        return false; // それ以外の無効な番号
+    if (buttonNumber < 0 || buttonNumber >= 3) {
+        return false;
     }
+    return mouseButtons_[buttonNumber];
+}
 
-    // GetAsyncKeyState で現在のボタンの状態を取得
-    // 最上位ビット(0x8000)が立っていれば押されている
-    return (GetAsyncKeyState(vKey) & 0x8000) != 0;
+bool Input::IsMouseTriggered(int buttonNumber) {
+    if (buttonNumber < 0 || buttonNumber >= 3) {
+        return false;
+    }
+    return mouseButtons_[buttonNumber] && !prevMouseButtons_[buttonNumber];
+}
+
+bool Input::IsMouseReleased(int buttonNumber) {
+    if (buttonNumber < 0 || buttonNumber >= 3) {
+        return false;
+    }
+    return !mouseButtons_[buttonNumber] && prevMouseButtons_[buttonNumber];
 }

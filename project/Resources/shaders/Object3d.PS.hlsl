@@ -127,76 +127,124 @@ PixelShaderOutput main(VertexShaderOutput input)
         }
         else if (gDirectionalLight.enableNightEmissive == 4u)
         {
-            // 道路・地面用：巨大ボスの歩行によるひび割れ＆陥没（streetLampPositions[8..15] に xyz=中心, w=半径）
+            // 道路・地面用：巨大ボスの歩行によるリアルなアスファルト地割れ＆陥没（streetLampPositions[8..15] に xyz=中心, w=半径）
             float32_t maxCrack = 0.0f;
             float32_t maxCrackEdge = 0.0f;
             float32_t centerDent = 0.0f;
-            float2 totalNormalOffset = float2(0.0f, 0.0f);
+            float32_t2 totalNormalOffset = float32_t2(0.0f, 0.0f);
             float32_t rimHeight = 0.0f;
+            float32_t shardShade = 1.0f;
 
             float32_t3 viewDirW = normalize(gCamera.worldPosition - input.worldPosition);
-            float2 lightDirXZ = normalize(float2(0.35f, -0.65f));
+            float32_t2 lightDirXZ = normalize(float32_t2(0.35f, -0.65f));
+
+            // ワールド座標ベースの2段階ボロノイ破砕（大破片＋中破片）
+            float32_t2 pLarge = input.worldPosition.xz * 0.24f;
+            float32_t2 iLarge = floor(pLarge);
+            float32_t2 fLarge = frac(pLarge);
+            float32_t d1L = 8.0f, d2L = 8.0f;
+            float32_t2 bestCellL = float32_t2(0.0f, 0.0f);
+            [unroll]
+            for (int oy = -1; oy <= 1; ++oy)
+            {
+                [unroll]
+                for (int ox = -1; ox <= 1; ++ox)
+                {
+                    float32_t2 nb = float32_t2((float)ox, (float)oy);
+                    float32_t2 cell = iLarge + nb;
+                    float32_t2 rnd = frac(sin(float32_t2(dot(cell, float32_t2(127.1f, 311.7f)), dot(cell, float32_t2(269.5f, 183.3f)))) * 43758.5453f);
+                    float32_t2 diff = nb + (0.15f + 0.70f * rnd) - fLarge;
+                    float32_t d = dot(diff, diff);
+                    if (d < d1L) { d2L = d1L; d1L = d; bestCellL = cell; }
+                    else if (d < d2L) { d2L = d; }
+                }
+            }
+            float32_t voroEdgeL = sqrt(d2L) - sqrt(d1L);
+            float32_t cellTilt = frac(sin(dot(bestCellL, float32_t2(41.3f, 289.1f))) * 43758.5453f);
+
+            float32_t2 pSmall = input.worldPosition.xz * 0.58f + float32_t2(3.7f, 8.2f);
+            float32_t2 iSmall = floor(pSmall);
+            float32_t2 fSmall = frac(pSmall);
+            float32_t d1S = 8.0f, d2S = 8.0f;
+            [unroll]
+            for (int sy = -1; sy <= 1; ++sy)
+            {
+                [unroll]
+                for (int sx = -1; sx <= 1; ++sx)
+                {
+                    float32_t2 nb = float32_t2((float)sx, (float)sy);
+                    float32_t2 cell = iSmall + nb;
+                    float32_t2 rnd = frac(sin(float32_t2(dot(cell, float32_t2(113.5f, 271.9f)), dot(cell, float32_t2(241.3f, 157.7f)))) * 43758.5453f);
+                    float32_t2 diff = nb + (0.15f + 0.70f * rnd) - fSmall;
+                    float32_t d = dot(diff, diff);
+                    if (d < d1S) { d2S = d1S; d1S = d; }
+                    else if (d < d2S) { d2S = d; }
+                }
+            }
+            float32_t voroEdgeS = sqrt(d2S) - sqrt(d1S);
 
             for (uint32_t ci = 8u; ci < 16u; ++ci)
             {
                 float32_t4 crack = gDirectionalLight.streetLampPositions[ci];
                 if (crack.w <= 0.1f) continue;
-                float2 rawDXZ = input.worldPosition.xz - crack.xz;
-                float rawDistSq = dot(rawDXZ, rawDXZ);
+                float32_t2 rawDXZ = input.worldPosition.xz - crack.xz;
+                float32_t rawDistSq = dot(rawDXZ, rawDXZ);
                 if (rawDistSq >= crack.w * crack.w) continue;
 
-                float rawDist = sqrt(rawDistSq);
-                float rawNormR = rawDist / crack.w;
+                float32_t rawDist = sqrt(rawDistSq);
+                float32_t rawNormR = rawDist / crack.w;
 
-                // すり鉢状の凹み深度プロファイル（軽く自然な凹み）
-                float32_t bowl = pow(saturate(1.0f - rawNormR / 0.58f), 1.6f);
-                float32_t rim = sin(saturate((rawNormR - 0.52f) / 0.42f) * 3.14159265f) * 0.10f;
+                // すり鉢状の陥没プロファイル
+                float32_t bowl = pow(saturate(1.0f - rawNormR / 0.55f), 1.8f);
+                float32_t rim = sin(saturate((rawNormR - 0.50f) / 0.42f) * 3.14159265f) * 0.12f;
 
-                // 視線方向に応じたごく軽い擬似パララックス
-                float2 dXZ = rawDXZ - viewDirW.xz * (bowl * 0.35f);
-                float dist = length(dXZ);
-                float normR = saturate(dist / crack.w);
-                float angle = atan2(dXZ.y, dXZ.x);
+                float32_t2 dXZ = rawDXZ - viewDirW.xz * (bowl * 0.40f);
+                float32_t dist = length(dXZ);
+                float32_t normR = saturate(dist / crack.w);
+                float32_t angle = atan2(dXZ.y, dXZ.x);
 
-                float jitter1 = sin(input.worldPosition.x * 0.45f + input.worldPosition.z * 0.37f) * 0.28f;
-                float jitter2 = cos(input.worldPosition.x * 1.15f - input.worldPosition.z * 0.95f) * 0.14f;
-                float spoke = abs(sin((angle + jitter1 + jitter2) * 4.5f + crack.x * 0.13f));
-                float ringCrack = abs(sin(normR * 10.5f + jitter1 * 3.2f));
+                // 鋭利な折れ線（トライアングル波）による放射状亀裂（丸い波模様を排除）
+                float32_t zig = abs(frac(normR * 3.5f + cellTilt * 0.5f) - 0.5f) * 0.24f;
+                float32_t sectorPhase = frac((angle / 6.2831853f) * 9.0f + zig + crack.x * 0.07f);
+                float32_t radialDist = abs(sectorPhase - 0.5f) * 2.0f;
+                float32_t radialCrack = 1.0f - smoothstep(0.01f, 0.09f + (1.0f - normR) * 0.06f, radialDist);
 
-                float mainLine = 1.0f - smoothstep(0.02f, 0.15f + normR * 0.10f, spoke);
-                float subLine = (1.0f - smoothstep(0.02f, 0.11f, ringCrack)) * 0.60f;
-                float fadeOut = 1.0f - smoothstep(0.35f, 1.0f, normR);
+                // ボロノイ破砕エッジ（多角形の舗装割れ）
+                float32_t shatterL = 1.0f - smoothstep(0.01f, 0.085f, voroEdgeL);
+                float32_t shatterS = (1.0f - smoothstep(0.01f, 0.065f, voroEdgeS)) * 0.65f;
 
-                float32_t crackVal = saturate((mainLine + subLine) * fadeOut);
+                float32_t fadeOut = 1.0f - smoothstep(0.32f, 1.0f, normR);
+                float32_t crackVal = saturate((radialCrack * 0.95f + shatterL * 0.85f + shatterS * 0.65f) * fadeOut);
                 maxCrack = max(maxCrack, crackVal);
 
-                // ひびの縁（少し外側の欠け・ベベルハイライト用）
-                float edgeMask = saturate((1.0f - smoothstep(0.12f, 0.28f + normR * 0.10f, spoke)) - mainLine) * fadeOut;
+                // 砕けたアスファルト断面エッジハイライト
+                float32_t edgeMask = saturate(((1.0f - smoothstep(0.07f, 0.15f, voroEdgeL)) - shatterL) + ((1.0f - smoothstep(0.07f, 0.15f, radialDist)) - radialCrack) * 0.7f) * fadeOut;
                 maxCrackEdge = max(maxCrackEdge, edgeMask);
 
-                // 中心部の軽い影（環境遮蔽）
-                centerDent = max(centerDent, bowl * 0.24f);
+                // 砕けた破片ごとのランダムな傾き明暗
+                float32_t shardFactor = lerp(1.0f, 0.78f + cellTilt * 0.34f, fadeOut);
+                shardShade = min(shardShade, shardFactor);
+
+                centerDent = max(centerDent, bowl * 0.36f);
                 rimHeight = max(rimHeight, rim);
 
-                // 斜面の法線傾き（軽く凹んだ陰影）
                 if (rawDist > 0.001f)
                 {
-                    float2 radialDir = rawDXZ / rawDist;
+                    float32_t2 radialDir = rawDXZ / rawDist;
                     float32_t innerSlope = -smoothstep(0.0f, 0.45f, rawNormR) * (1.0f - smoothstep(0.45f, 0.72f, rawNormR));
-                    float32_t outerSlope = (1.0f - smoothstep(0.65f, 0.95f, rawNormR)) * smoothstep(0.55f, 0.72f, rawNormR) * 0.25f;
-                    totalNormalOffset += radialDir * (innerSlope * 0.45f + outerSlope);
+                    float32_t outerSlope = (1.0f - smoothstep(0.65f, 0.95f, rawNormR)) * smoothstep(0.55f, 0.72f, rawNormR) * 0.28f;
+                    totalNormalOffset += radialDir * (innerSlope * 0.50f + outerSlope);
                 }
             }
             if (maxCrack > 0.001f || centerDent > 0.001f || rimHeight > 0.001f)
             {
-                // クレーター斜面の陰影計算（軽く立体感が出る程度）
                 float32_t slopeLit = dot(totalNormalOffset, lightDirXZ);
-                float32_t shadeFactor = saturate(1.0f + slopeLit * 0.32f + rimHeight * 0.12f - centerDent);
+                float32_t shadeFactor = saturate((1.0f + slopeLit * 0.35f + rimHeight * 0.14f - centerDent) * shardShade);
                 textureColor.rgb *= shadeFactor;
 
-                // 欠けたひびの縁をわずかに明るくし、ひびの溝の中を暗く落とす
-                textureColor.rgb = lerp(textureColor.rgb, textureColor.rgb * 1.15f + float32_t3(0.015f, 0.015f, 0.02f), maxCrackEdge * 0.25f);
-                textureColor.rgb = lerp(textureColor.rgb, float32_t3(0.018f, 0.018f, 0.024f), maxCrack * 0.92f);
+                // 割れた舗装の縁をわずかに明るくし、亀裂の奥底を黒く落とす
+                textureColor.rgb = lerp(textureColor.rgb, textureColor.rgb * 1.24f + float32_t3(0.025f, 0.025f, 0.03f), maxCrackEdge * 0.45f);
+                textureColor.rgb = lerp(textureColor.rgb, float32_t3(0.012f, 0.012f, 0.016f), maxCrack * 0.94f);
             }
         }
 

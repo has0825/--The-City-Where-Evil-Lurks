@@ -39,37 +39,40 @@ void TitleScene::Initialize() {
 
     // テクスチャロード
     TextureManager::GetInstance()->LoadTexture("Title/white1x1.png");
+    TextureManager::GetInstance()->LoadTexture("Title/spider_emblem.png");
+    TextureManager::GetInstance()->LoadTexture("Title/title_logo.png");
+    TextureManager::GetInstance()->LoadTexture("Title/push_space.png");
     TextureManager::GetInstance()->LoadTexture("circle2.png");
     TextureManager::GetInstance()->LoadTexture("test.dds"); // 環境マップ用
 
     // ── 3Dタイトルモデル（4層マルチレイヤー構造）の読み込み ──
     // 背景の中央〜下部に映るプレイヤー自機を一切隠さないよう、画面上部（Y=6.4f）に配置
-    // 1. メイン前面文字（深みのあるダーククリムゾン＋控えめな金属光沢）
+    // 1. メイン前面文字（暗く重厚な黒鉄〜暗黒血紅色）
     titleModel_ = Model::LoadGLTF("Resources/Title/Title.obj", device);
     if (titleModel_) {
-        titleModel_->SetColor({ 0.62f, 0.04f, 0.04f, 1.0f });
+        titleModel_->SetColor({ 0.14f, 0.025f, 0.035f, 1.0f });
         titleModel_->SetLightingEnabled(true);
-        titleModel_->SetEnvironmentCoefficient(0.12f);
+        titleModel_->SetEnvironmentCoefficient(0.06f);
         titleModel_->transform.scale = { 5.2f, 5.2f, 4.4f };
         titleModel_->transform.rotate = { 0.0f, 0.0f, 0.0f };
         titleModel_->transform.translate = { 0.0f, 6.4f, 20.0f };
     }
 
-    // 2. 重厚ブロンズゴールド・ベベルリム層（明るすぎない落ち着いた金属縁取り）
+    // 2. 燻し銀・ダークブロンズのリム縁取り層
     titleRimModel_ = Model::LoadGLTF("Resources/Title/Title.obj", device);
     if (titleRimModel_) {
-        titleRimModel_->SetColor({ 0.65f, 0.38f, 0.10f, 1.0f });
+        titleRimModel_->SetColor({ 0.24f, 0.22f, 0.20f, 1.0f });
         titleRimModel_->SetLightingEnabled(true);
-        titleRimModel_->SetEnvironmentCoefficient(0.24f);
+        titleRimModel_->SetEnvironmentCoefficient(0.15f);
         titleRimModel_->transform.scale = { 5.36f, 5.42f, 4.50f };
         titleRimModel_->transform.rotate = { 0.0f, 0.0f, 0.0f };
         titleRimModel_->transform.translate = { 0.0f, 6.4f, 20.24f };
     }
 
-    // 3. 漆黒＆ダーククリムゾン立体シャドウ層（文字を引き締めてくっきり浮かび上がらせる太縁取り）
+    // 3. 漆黒立体シャドウ層
     titleShadowModel_ = Model::LoadGLTF("Resources/Title/Title.obj", device);
     if (titleShadowModel_) {
-        titleShadowModel_->SetColor({ 0.015f, 0.002f, 0.005f, 1.0f });
+        titleShadowModel_->SetColor({ 0.008f, 0.008f, 0.012f, 1.0f });
         titleShadowModel_->SetLightingEnabled(false);
         titleShadowModel_->SetEnvironmentCoefficient(0.0f);
         titleShadowModel_->transform.scale = { 5.65f, 5.88f, 4.65f };
@@ -77,11 +80,11 @@ void TitleScene::Initialize() {
         titleShadowModel_->transform.translate = { 0.14f, 6.22f, 20.58f };
     }
 
-    // 4. 背面へ周期的に拡大・拡散する2重の3Dダークオーラ残像層
+    // 4. 背面へ周期的に拡散するダークオーラ残像層
     for (int i = 0; i < 2; ++i) {
         titleAuraModels_[i] = Model::LoadGLTF("Resources/Title/Title.obj", device);
         if (titleAuraModels_[i]) {
-            titleAuraModels_[i]->SetColor({ 0.50f, 0.04f, 0.04f, 0.25f });
+            titleAuraModels_[i]->SetColor({ 0.16f, 0.02f, 0.04f, 0.18f });
             titleAuraModels_[i]->SetLightingEnabled(false);
             titleAuraModels_[i]->SetEnvironmentCoefficient(0.0f);
         }
@@ -105,18 +108,18 @@ void TitleScene::Initialize() {
 
     directionalLightResource_ = CreateBufferResource(device, sizeof(DirectionalLight));
     directionalLightResource_->Map(0, nullptr, reinterpret_cast<void**>(&directionalLightData_));
-    directionalLightData_->color = { 0.92f, 0.85f, 0.82f, 1.0f };
+    directionalLightData_->color = { 0.62f, 0.65f, 0.78f, 1.0f };
     directionalLightData_->direction = Normalize({ -0.22f, -0.65f, 0.72f });
-    directionalLightData_->intensity = 0.85f; // 白飛びせず深みのある赤になるようライト強度を抑える
+    directionalLightData_->intensity = 0.55f; // 暗く落ち着いた月光トーン
 
-    // 文字表面を左から右へしっとりと走査する控えめなスポットライト光沢
+    // 文字表面を左から右へしっとりと走査する冷たい銀白色スポットライト光沢
     directionalLightData_->enableSpotLight = 1;
     directionalLightData_->spotLightPos = { 0.0f, 6.4f, 8.0f };
     directionalLightData_->spotLightDir = { 0.0f, 0.0f, 1.0f };
     directionalLightData_->spotLightRange = 38.0f;
     directionalLightData_->spotLightCosAngle = std::cos(20.0f * static_cast<float>(M_PI) / 180.0f);
-    directionalLightData_->spotLightColor = { 0.85f, 0.42f, 0.18f };
-    directionalLightData_->spotLightIntensity = 1.65f;
+    directionalLightData_->spotLightColor = { 0.52f, 0.56f, 0.68f };
+    directionalLightData_->spotLightIntensity = 1.15f;
     directionalLightData_->enableNightEmissive = 0;
     directionalLightData_->numStreetLamps = 0;
 
@@ -143,6 +146,9 @@ void TitleScene::Initialize() {
         emberSprites_[i] = Sprite::Create("circle2.png", { 0.0f, 0.0f });
     }
     impactFlashSprite_ = Sprite::Create("Title/white1x1.png", { 0.0f, 0.0f });
+    spiderEmblemSprite_ = Sprite::Create("Title/spider_emblem.png", { 0.0f, 0.0f });
+    titleLogoSprite_ = Sprite::Create("Title/title_logo.png", { 0.0f, 0.0f });
+    pushSpaceSprite_ = Sprite::Create("Title/push_space.png", { 0.0f, 0.0f });
 }
 
 void TitleScene::Finalize() {
@@ -222,26 +228,25 @@ void TitleScene::Update() {
         baseScale.z * (1.0f + beatPulse * 0.04f)
     };
 
-    // ── 2. スポットライトによるリアルタイム光沢走査（文字表面を左→右へ走る落ち着いた輝き） ──
+    // ── 2. スポットライトによるリアルタイム光沢走査（文字表面を左→右へ走る冷たい銀白色の輝き） ──
     if (directionalLightData_) {
-        float sweepCycle = std::fmod(titleAnimTimer_ * 0.65f, 1.0f);
-        // -20.0f から +20.0f へ滑らかに走査
+        float sweepCycle = std::fmod(titleAnimTimer_ * 0.55f, 1.0f);
         float sweepX = std::lerp(-20.0f, 20.0f, sweepCycle);
         directionalLightData_->spotLightPos = { sweepX, currentPos.y + 1.0f, currentPos.z - 11.0f };
         directionalLightData_->spotLightDir = Normalize({ -sweepX * 0.18f, -0.1f, 1.0f });
-        directionalLightData_->spotLightIntensity = 1.65f + beatPulse * 1.1f;
+        directionalLightData_->spotLightIntensity = 1.15f + beatPulse * 0.65f;
     }
 
     // ── 3. 各3Dモデルレイヤーのトランスフォーム・カラー更新 ──
-    // (1) メイン前面3D文字（深みのあるダーククリムゾン〜重厚な紅色の脈動）
+    // (1) メイン前面3D文字（暗く重厚な黒鉄〜暗黒血紅色）
     if (titleModel_ && transformData_) {
         titleModel_->transform.scale     = currentScale;
         titleModel_->transform.rotate    = currentRotate;
         titleModel_->transform.translate = currentPos;
         titleModel_->SetColor({
-            0.62f + 0.14f * beatPulse,
-            0.04f + 0.05f * beatPulse,
-            0.04f + 0.03f * beatPulse,
+            0.14f + 0.05f * beatPulse,
+            0.025f + 0.015f * beatPulse,
+            0.035f + 0.015f * beatPulse,
             1.0f
         });
 
@@ -250,7 +255,7 @@ void TitleScene::Update() {
         transformData_->WVP   = Multiply(worldMatrix, viewProj);
     }
 
-    // (2) 重厚ブロンズゴールド・ベベルリム層（文字の周囲を落ち着いて縁取る金属エッジ）
+    // (2) 燻し銀・ダークブロンズのリム縁取り層
     if (titleRimModel_ && rimTransformData_) {
         titleRimModel_->transform.scale = {
             currentScale.x * 1.030f,
@@ -264,9 +269,9 @@ void TitleScene::Update() {
             currentPos.z + 0.24f
         };
         titleRimModel_->SetColor({
-            0.65f + 0.15f * beatPulse,
-            0.38f + 0.12f * beatPulse,
-            0.10f + 0.08f * beatPulse,
+            0.24f + 0.06f * beatPulse,
+            0.22f + 0.05f * beatPulse,
+            0.20f + 0.05f * beatPulse,
             1.0f
         });
 
@@ -314,11 +319,11 @@ void TitleScene::Update() {
             };
 
             if (i == 0) {
-                // 深紅ダークオーラ
-                titleAuraModels_[i]->SetColor({ 0.58f, 0.05f, 0.04f, alpha });
+                // 暗黒深紅オーラ
+                titleAuraModels_[i]->SetColor({ 0.16f, 0.02f, 0.03f, alpha * 0.55f });
             } else {
-                // 暗金色オーラ
-                titleAuraModels_[i]->SetColor({ 0.62f, 0.35f, 0.08f, alpha * 0.75f });
+                // 暗灰銀オーラ
+                titleAuraModels_[i]->SetColor({ 0.18f, 0.18f, 0.22f, alpha * 0.40f });
             }
 
             Matrix4x4 auraWorld = MakeAffineMatrix(titleAuraModels_[i]->transform.scale, titleAuraModels_[i]->transform.rotate, titleAuraModels_[i]->transform.translate);
@@ -404,132 +409,39 @@ void TitleScene::Draw() {
     float titleScreenY = (titleModel_ ? titleModel_->transform.translate.y : 6.4f) * 26.216f;
     const float visorTilt = -0.018f; // 約 -1.0度のシャープな傾斜
 
-    // ── 3. 背景のプレイヤーや街を隠さない透過型・局所ダークフレーム＆控えめな発光演出（画面上部の文字周辺のみ） ──
+    // ── 3. 一体型タイトルロゴ「巣喰う街」＆蜘蛛紋章＆「PUSH TO SPACE」の描画 ──
     if (graphicsPipeline_ && graphicsPipeline_->GetSpriteRootSignature() && graphicsPipeline_->GetSpritePipelineState()) {
         commandList->SetGraphicsRootSignature(graphicsPipeline_->GetSpriteRootSignature());
         commandList->SetPipelineState(graphicsPipeline_->GetSpritePipelineState());
 
-        // (1) 文字の直後だけを暗く引き締める局所ダークシャドウ＆落ち着いた深紅グロー（circle2.pngで周囲は完全透過）
-        float glowScale = 1.0f + 0.08f * std::sin(t * 3.2f) + beatPulse * 0.14f;
-        drawCenteredSprite(visorBandSprite_.get(),        titleScreenX, titleScreenY, 640.0f * barOpen, 175.0f * barOpen, visorTilt, { 0.01f, 0.002f, 0.01f, 0.62f * barOpen });
-        drawCenteredSprite(backdropGlowSprites_[0].get(), titleScreenX, titleScreenY, 540.0f * glowScale, 145.0f * glowScale, visorTilt, { 0.45f, 0.04f, 0.04f, (0.22f + 0.10f * beatPulse) * barOpen });
-        drawCenteredSprite(backdropGlowSprites_[1].get(), titleScreenX, titleScreenY, 380.0f * glowScale, 100.0f * glowScale, visorTilt, { 0.55f, 0.28f, 0.06f, (0.14f + 0.10f * beatPulse) * barOpen });
+        // (1) 文字の直後だけを暗く引き締める局所ダークシャドウ（拡大したロゴ・紋章に合わせて調整）
+        drawCenteredSprite(visorBandSprite_.get(), titleScreenX, titleScreenY, 940.0f * barOpen, 280.0f * barOpen, 0.0f, { 0.002f, 0.002f, 0.006f, 0.78f * barOpen });
 
-        // (2) タイトル文字の上下だけをスタイリッシュに挟むスリム・レーザーフレーム（落ち着いた深紅＆ブロンズゴールド）
-        float railSlide = (t < 0.38f) ? (1.0f - std::pow(1.0f - t / 0.38f, 3.0f)) : 1.0f;
-        float railOffsetX = (1.0f - railSlide) * 420.0f;
-        float halfFrameH = (66.0f + beatPulse * 6.0f) * barOpen;
-        float frameW = 580.0f * barOpen;
-        float topRailY = titleScreenY + halfFrameH;
-        float botRailY = titleScreenY - halfFrameH;
-
-        // 上スリムレーザーライン
-        drawCenteredSprite(visorRailSprites_[0].get(), titleScreenX - railOffsetX, topRailY, frameW, 5.0f, visorTilt, { 0.55f, 0.06f, 0.05f, 0.42f * barOpen });
-        drawCenteredSprite(visorRailSprites_[1].get(), titleScreenX - railOffsetX, topRailY, frameW * 0.92f, 2.0f, visorTilt, { 0.78f, 0.48f, 0.16f, 0.75f * barOpen });
-        // 下スリムレーザーライン
-        drawCenteredSprite(visorRailSprites_[2].get(), titleScreenX + railOffsetX, botRailY, frameW, 5.0f, visorTilt, { 0.55f, 0.06f, 0.05f, 0.42f * barOpen });
-        drawCenteredSprite(visorRailSprites_[3].get(), titleScreenX + railOffsetX, botRailY, frameW * 0.92f, 2.0f, visorTilt, { 0.78f, 0.48f, 0.16f, 0.75f * barOpen });
-
-        // (3) タイトル周辺（画面上部）だけを走る落ち着いたストリーク光線（6本）
-        const float streakOffsetsY[6] = { 46.0f, -42.0f, 22.0f, -20.0f, 56.0f, -54.0f };
-        const float streakWidths[6]   = { 240.0f, 280.0f, 190.0f, 260.0f, 160.0f, 220.0f };
-        const float streakSpeeds[6]   = { 1400.0f, -1650.0f, 1850.0f, -1350.0f, 1150.0f, -1750.0f };
-        for (int i = 0; i < 6; ++i) {
-            float spanW = 760.0f;
-            float travel = std::fmod(t * streakSpeeds[i] + i * 190.0f, spanW);
-            float sx = titleScreenX + ((streakSpeeds[i] > 0.0f) ? (-spanW * 0.5f + travel) : (spanW * 0.5f - travel));
-            float edgeFade = std::sin(std::clamp(std::abs(travel) / spanW, 0.0f, 1.0f) * static_cast<float>(M_PI));
-            float sy = titleScreenY + streakOffsetsY[i] * barOpen + (sx - titleScreenX) * std::tan(-visorTilt);
-            Vector4 sCol = (i % 2 == 0)
-                ? Vector4{ 0.75f, 0.46f, 0.15f, 0.38f * edgeFade * barOpen }
-                : Vector4{ 0.65f, 0.08f, 0.06f, 0.45f * edgeFade * barOpen };
-            drawCenteredSprite(streakSprites_[i].get(), sx, sy, streakWidths[i] * edgeFade, 2.0f, visorTilt, sCol);
+        // (2) モンスターハンター風のタイトル右側・背面 蜘蛛紋章イラスト（文字と比例させて拡大）
+        if (spiderEmblemSprite_) {
+            const float emblemH = 325.0f * (0.94f + 0.06f * barOpen);
+            const float emblemW = emblemH * (577.0f / 444.0f);
+            const float emblemX = titleScreenX + 275.0f;
+            const float emblemY = titleScreenY - 4.0f;
+            const float emblemAlpha = (0.65f + 0.06f * beatPulse) * barOpen;
+            drawCenteredSprite(spiderEmblemSprite_.get(), emblemX, emblemY, emblemW, emblemH, 0.0f, { 0.85f, 0.82f, 0.80f, emblemAlpha });
         }
 
-        // (4) タイトル左右を彩る回転サイバーダイヤモンド・エンブレム（2重構造×左右）
-        if (barOpen > 0.05f) {
-            float diaRotOuter = static_cast<float>(M_PI) * 0.25f + t * 2.2f;
-            float diaRotInner = static_cast<float>(M_PI) * 0.25f - t * 3.4f;
-            float diaScaleOuter = (22.0f + beatPulse * 6.0f) * barOpen;
-            float diaScaleInner = (12.0f + beatPulse * 3.5f) * barOpen;
-            float diaOffsetX = 325.0f + (1.0f - barOpen) * 140.0f;
-            float leftY  = titleScreenY - diaOffsetX * std::tan(-visorTilt);
-            float rightY = titleScreenY + diaOffsetX * std::tan(-visorTilt);
-
-            drawCenteredSprite(diamondSprites_[0].get(), titleScreenX - diaOffsetX, leftY,  diaScaleOuter, diaScaleOuter, diaRotOuter, { 0.62f, 0.08f, 0.06f, 0.75f * barOpen });
-            drawCenteredSprite(diamondSprites_[1].get(), titleScreenX - diaOffsetX, leftY,  diaScaleInner, diaScaleInner, diaRotInner, { 0.78f, 0.48f, 0.16f, 0.82f * barOpen });
-            drawCenteredSprite(diamondSprites_[2].get(), titleScreenX + diaOffsetX, rightY, diaScaleOuter, diaScaleOuter, -diaRotOuter, { 0.62f, 0.08f, 0.06f, 0.75f * barOpen });
-            drawCenteredSprite(diamondSprites_[3].get(), titleScreenX + diaOffsetX, rightY, diaScaleInner, diaScaleInner, -diaRotInner, { 0.78f, 0.48f, 0.16f, 0.82f * barOpen });
+        // (3) 完全一体型 蜘蛛の巣タイトルロゴ「巣喰う街」（蜘蛛紋章と比例させて拡大）
+        if (titleLogoSprite_) {
+            float floatY = std::sin(t * 1.45f) * 3.0f;
+            const float logoW = 840.0f * (0.97f + 0.03f * barOpen + 0.012f * beatPulse);
+            const float logoH = logoW * (460.0f / 1600.0f);
+            drawCenteredSprite(titleLogoSprite_.get(), titleScreenX, titleScreenY + floatY, logoW, logoH, 0.0f, { 1.0f, 1.0f, 1.0f, barOpen });
         }
 
-        // (5) タイトル周囲を舞い上がる深紅＆暗金色の火の粉（エンバースパーク粒子 12個）
-        for (int i = 0; i < 12; ++i) {
-            float seed = static_cast<float>(i) * 1.37f;
-            float cycle = std::fmod(t * (0.45f + (i % 4) * 0.12f) + seed, 1.0f);
-            float baseX = ((static_cast<float>(i) / 11.0f) * 2.0f - 1.0f) * 290.0f;
-            float swayX = std::sin(t * 2.8f + seed * 3.0f) * 22.0f;
-            float ex = titleScreenX + baseX + swayX;
-            float ey = titleScreenY - 72.0f + cycle * 150.0f;
-            float eAlpha = std::sin(cycle * static_cast<float>(M_PI)) * 0.65f * barOpen;
-            float eSize = (5.0f + (i % 3) * 3.5f) * (0.7f + 0.3f * std::sin(t * 8.0f + seed));
-            Vector4 eCol = (i % 3 == 0)
-                ? Vector4{ 0.78f, 0.48f, 0.16f, eAlpha }
-                : Vector4{ 0.68f, 0.08f, 0.06f, eAlpha };
-            drawCenteredSprite(emberSprites_[i].get(), ex, ey, eSize, eSize, 0.0f, eCol);
+        // (4) 画面下部の「PUSH TO SPACE」案内（ゆっくり呼吸するように明滅）
+        if (pushSpaceSprite_ && barOpen > 0.3f) {
+            float pulseAlpha = (0.55f + 0.45f * std::sin(t * 2.6f)) * barOpen;
+            const float pushW = 460.0f;
+            const float pushH = pushW * (84.0f / 720.0f);
+            const float pushY = -halfClientH + 74.0f;
+            drawCenteredSprite(pushSpaceSprite_.get(), 0.0f, pushY, pushW, pushH, 0.0f, { 1.0f, 1.0f, 1.0f, pulseAlpha });
         }
-    }
-
-    // ── 4. 4層マルチレイヤー3Dタイトルモデル「巣喰う街」の描画 ──
-    if (graphicsPipeline_ && graphicsPipeline_->GetObject3dPipelineState() && graphicsPipeline_->GetObject3dRootSignature()) {
-        commandList->SetGraphicsRootSignature(graphicsPipeline_->GetObject3dRootSignature());
-
-        // ライト、カメラの定数バッファをセット
-        if (directionalLightResource_) commandList->SetGraphicsRootConstantBufferView(4, directionalLightResource_->GetGPUVirtualAddress());
-        if (cameraResource_) commandList->SetGraphicsRootConstantBufferView(5, cameraResource_->GetGPUVirtualAddress());
-
-        D3D12_GPU_DESCRIPTOR_HANDLE whiteSrv = TextureManager::GetInstance()->GetSrvHandleGPU("Title/white1x1.png");
-        D3D12_GPU_DESCRIPTOR_HANDLE envSrv   = TextureManager::GetInstance()->GetSrvHandleGPU("test.dds");
-
-        // 第1層（最背面）：周期的に拡大・拡散する2重の3Dオーラ残像（半透明アルファブレンド）
-        if (graphicsPipeline_->GetObject3dBlendNormalPipelineState()) {
-            commandList->SetPipelineState(graphicsPipeline_->GetObject3dBlendNormalPipelineState());
-            for (int i = 1; i >= 0; --i) {
-                if (titleAuraModels_[i] && auraTransformResources_[i]) {
-                    commandList->SetGraphicsRootConstantBufferView(1, auraTransformResources_[i]->GetGPUVirtualAddress());
-                    titleAuraModels_[i]->DrawModel(commandList, whiteSrv, envSrv);
-                }
-            }
-        }
-
-        // 不透明3D描画パイプラインに切り替え
-        commandList->SetPipelineState(graphicsPipeline_->GetObject3dPipelineState());
-
-        // 第2層：重厚ダークシルエット＆立体ドロップシャドウ層（黒紅の太縁取りで視認性を極限まで高める）
-        if (titleShadowModel_ && shadowTransformResource_) {
-            commandList->SetGraphicsRootConstantBufferView(1, shadowTransformResource_->GetGPUVirtualAddress());
-            titleShadowModel_->DrawModel(commandList, whiteSrv, envSrv);
-        }
-
-        // 第3層：黄金メタリック・ベベルリム層（環境マップ反射を伴うゴールドエッジ）
-        if (titleRimModel_ && rimTransformResource_) {
-            commandList->SetGraphicsRootConstantBufferView(1, rimTransformResource_->GetGPUVirtualAddress());
-            titleRimModel_->DrawModel(commandList, whiteSrv, envSrv);
-        }
-
-        // 第4層（最前面）：メイン3Dタイトル文字（紅蓮スカーレット＋リアルタイム走査スポットライト光沢）
-        if (titleModel_ && transformResource_) {
-            commandList->SetGraphicsRootConstantBufferView(1, transformResource_->GetGPUVirtualAddress());
-            titleModel_->DrawModel(commandList, whiteSrv, envSrv);
-        }
-    }
-
-    // ── 5. 登場着弾時の最前面スラッシュ閃光ビーム (0.38s〜0.68s) ──
-    if (t >= 0.38f && t < 0.68f && impactFlashSprite_ && graphicsPipeline_ && graphicsPipeline_->GetSpriteRootSignature() && graphicsPipeline_->GetSpritePipelineState()) {
-        commandList->SetGraphicsRootSignature(graphicsPipeline_->GetSpriteRootSignature());
-        commandList->SetPipelineState(graphicsPipeline_->GetSpritePipelineState());
-        float u = (t - 0.38f) / 0.30f;
-        float beamH = 42.0f * (1.0f - u) * (1.0f - u);
-        float beamAlpha = (1.0f - u);
-        drawCenteredSprite(impactFlashSprite_.get(), 0.0f, titleScreenY, clientW + 200.0f, beamH, visorTilt, { 1.0f, 0.95f, 0.80f, beamAlpha });
     }
 }

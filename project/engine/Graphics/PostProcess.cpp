@@ -7,8 +7,8 @@
 void PostProcess::Initialize(DirectXCommon* dxCommon, uint32_t width, uint32_t height) {
     dxCommon_ = dxCommon;
     
-    // RenderTextureリソース作成 (資料通りSRGBあり)
-    Vector4 clearColor = { 1.0f, 0.0f, 0.0f, 1.0f }; // 資料通り一旦赤
+    // RenderTextureリソース作成 (SRGBあり、黒クリア)
+    Vector4 clearColor = { 0.0f, 0.0f, 0.0f, 1.0f };
     resource_ = CreateRenderTextureResource(dxCommon_->GetDevice(), width, height, DXGI_FORMAT_R8G8B8A8_UNORM_SRGB, clearColor);
     
     // RTVの作成
@@ -48,8 +48,8 @@ void PostProcess::PreDraw() {
     D3D12_CPU_DESCRIPTOR_HANDLE dsvHandle = dxCommon_->GetDsvHandle();
     commandList->OMSetRenderTargets(1, &rtvHandle_, false, &dsvHandle);
 
-    // クリア
-    float clearColor[] = { 1.0f, 0.0f, 0.0f, 1.0f };
+    // クリア（黒背景）
+    float clearColor[] = { 0.0f, 0.0f, 0.0f, 1.0f };
     commandList->ClearRenderTargetView(rtvHandle_, clearColor, 0, nullptr);
     commandList->ClearDepthStencilView(dsvHandle, D3D12_CLEAR_FLAG_DEPTH, 1.0f, 0, 0, nullptr);
 }

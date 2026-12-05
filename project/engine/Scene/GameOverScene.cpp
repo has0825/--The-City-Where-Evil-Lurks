@@ -2,8 +2,10 @@
 #include "SceneManager.h"
 #include "WinApp.h"
 #include "TextureManager.h"
+#include "SrvManager.h"
 #include "MathUtil.h"
 #include "DirectXCommon.h"
+#include <algorithm>
 
 void GameOverScene::Initialize() {
     // 前のシーンのリソースを即座に解放
@@ -16,6 +18,19 @@ void GameOverScene::Initialize() {
 
     // クリアカラーを黒に設定
     dxCommon->SetClearColor(0.0f, 0.0f, 0.0f, 1.0f);
+
+    // 砂嵐明け演出用ポストプロセス＆定数バッファの初期化
+    postProcess_ = std::make_unique<PostProcess>();
+    postProcess_->Initialize(dxCommon, WinApp::kClientWidth, WinApp::kClientHeight);
+    randomParamResource_ = CreateBufferResource(device, sizeof(RandomParameter));
+    randomParamResource_->Map(0, nullptr, reinterpret_cast<void**>(&randomParamData_));
+    randomParamData_->time = 0.0f;
+    randomParamData_->noiseScale = 420.0f;
+    randomParamData_->noiseStrength = 1.0f;
+    randomParamData_->isColorNoise = 0.0f;
+    randomParamData_->isMultiplyNoise = 0.0f;
+    staticClearTimer_ = 0.0f;
+    staticNoiseTime_ = 0.0f;
 
     camera_ = std::make_unique<Camera>(WinApp::kClientWidth, WinApp::kClientHeight);
     camera_->SetTranslate({ 0.0f, 0.0f, -40.0f });
@@ -246,8 +261,8 @@ void GameOverScene::Update() {
             whiteFlashSprite_->SetColor({ 1.0f, 1.0f, 1.0f, 0.0f });
         }
 
-        // スペースまたはエンターで決定
-        if (input_->IsKeyTriggered(DIK_SPACE) || input_->IsKeyTriggered(DIK_RETURN)) {
+        // スペースまたはエンターで決定（砂嵐が晴れる直後の誤操作を防ぐため0.5秒経過後から受付）
+        if (staticClearTimer_ >= 0.5f && (input_->IsKeyTriggered(DIK_SPACE) || input_->IsKeyTriggered(DIK_RETURN))) {
             if (selection_ == Selection::kRestart) {
                 transitionPhase_ = TransitionPhase::kToRestart;
                 transitionTimer_ = 0.0f;
@@ -392,11 +407,32 @@ void GameOverScene::Update() {
         whiteFlashSprite_->Update();
     }
 
+    // テレビ砂嵐明けタイマー＆ノイズパラメータ更新 (1.0 → 0.0 へ徐々に明ける)
+    if (staticClearTimer_ < kStaticClearDuration) {
+        staticClearTimer_ += 1.0f / 60.0f;
+        staticNoiseTime_ += (1.0f / 60.0f) * 2.5f;
+        float t = std::clamp(staticClearTimer_ / kStaticClearDuration, 0.0f, 1.0f);
+        float strength = (1.0f - t) * (1.0f - t); // 最初は濃い砂嵐から徐々にクリアに晴れる
+        if (randomParamData_) {
+            randomParamData_->time = staticNoiseTime_;
+            randomParamData_->noiseScale = 420.0f;
+            randomParamData_->noiseStrength = strength;
+            randomParamData_->isColorNoise = 0.0f;
+            randomParamData_->isMultiplyNoise = 0.0f;
+        }
+    }
+
     cameraDataCB_->worldPosition = camera_->GetTransform().translate;
 }
 
 void GameOverScene::Draw() {
     ID3D12GraphicsCommandList* commandList = DirectXCommon::GetInstance()->GetCommandList();
+
+    bool useStaticPostProcess = (staticClearTimer_ < kStaticClearDuration) && postProcess_ && graphicsPipeline_ &&
+                                graphicsPipeline_->GetRandomPipelineState() && graphicsPipeline_->GetFullscreenRootSignature();
+    if (useStaticPostProcess) {
+        postProcess_->PreDraw();
+    }
 
     // デスクリプタヒープのセット
     ID3D12DescriptorHeap* modelHeaps[] = { TextureManager::GetInstance()->GetSrvHeap() };
@@ -567,4 +603,25 @@ void GameOverScene::Draw() {
             }
         }
         }
+
+    // 砂嵐明けポストプロセスの適用（オフスクリーン → バックバッファへテレビ砂嵐合成で描画）
+    if (useStaticPostProcess) {
+        postProcess_->PostDraw();
+
+        // 描画先をバックバッファへ戻す（これがないとオフスクリーン終了後にバックバッファへ描かれず真っ暗になる）
+        DirectXCommon* dxCommon = DirectXCommon::GetInstance();
+        D3D12_CPU_DESCRIPTOR_HANDLE backBufferHandle = dxCommon->GetCurrentBackBufferRtvHandle();
+        D3D12_CPU_DESCRIPTOR_HANDLE dsvHandle = dxCommon->GetDsvHandle();
+        commandList->OMSetRenderTargets(1, &backBufferHandle, false, &dsvHandle);
+
+        SrvManager::GetInstance()->PreDraw();
+        commandList->SetPipelineState(graphicsPipeline_->GetRandomPipelineState());
+        commandList->SetGraphicsRootSignature(graphicsPipeline_->GetFullscreenRootSignature());
+        SrvManager::GetInstance()->SetGraphicsRootDescriptorTable(0, postProcess_->GetSrvIndex());
+        if (randomParamResource_) {
+            commandList->SetGraphicsRootConstantBufferView(1, randomParamResource_->GetGPUVirtualAddress());
+        }
+        commandList->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+        commandList->DrawInstanced(3, 1, 0, 0);
+    }
     }

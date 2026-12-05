@@ -360,3 +360,9 @@ project/imgui.ini
 project/run_output.txt
 project/view_siryou*.html
 project/slide.html
+
+# --- PortfolioPipeline ---
+Generated/
+Intermediate/
+lib/credentials.json
+lib/token.json

@@ -71,4 +71,7 @@ private:
     std::unique_ptr<Sprite> diamondSprites_[4];        // 左右の回転サイバーダイヤモンド紋章
     std::unique_ptr<Sprite> emberSprites_[12];         // 舞い上がる火の粉・スパーク粒子
     std::unique_ptr<Sprite> impactFlashSprite_;        // 登場合体時の閃光スラッシュビーム
+    std::unique_ptr<Sprite> spiderEmblemSprite_;       // タイトル右側の蜘蛛紋章イラスト
+    std::unique_ptr<Sprite> titleLogoSprite_;          // 蜘蛛の巣一体型「巣喰う街」タイトルロゴ
+    std::unique_ptr<Sprite> pushSpaceSprite_;          // 画面下部「PUSH TO SPACE」案内
 };

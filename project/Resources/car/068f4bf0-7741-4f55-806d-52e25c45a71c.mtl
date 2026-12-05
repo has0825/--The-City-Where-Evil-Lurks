@@ -1,0 +1,11 @@
+newmtl tripo_material_30dc188f_5d40_4448_8468_e7b65dd6a1c9
+Kd 1.000000000 1.000000000 1.000000000
+d 1.000000000
+illum 2
+map_Kd 068f4bf0-7741-4f55-806d-52e25c45a71c_basecolor.jpg
+Pr 1.000000000
+Pm 1.000000000
+map_Pr 068f4bf0-7741-4f55-806d-52e25c45a71c_roughness.png
+map_Pm 068f4bf0-7741-4f55-806d-52e25c45a71c_metallic.png
+norm 068f4bf0-7741-4f55-806d-52e25c45a71c_normal.png
+

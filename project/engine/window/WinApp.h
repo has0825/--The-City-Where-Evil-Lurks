@@ -33,6 +33,10 @@ public:
     int32_t GetWheelDelta() const { return wheelDelta_; }
     void ResetWheelDelta() { wheelDelta_ = 0; }
 
+    // マウスカーソルの表示・非表示制御
+    void SetCursorVisible(bool visible);
+    bool IsCursorVisible() const { return cursorVisible_; }
+
 private:
     // シングルトンパターンのためのプライベートコンストラクタなど
     WinApp() = default;
@@ -49,4 +53,5 @@ private:
     std::wstring title_;
     bool endRequest_ = false;
     int32_t wheelDelta_ = 0;
+    bool cursorVisible_ = true;
 };
