@@ -108,6 +108,12 @@ void WinApp::SetCursorVisible(bool visible) {
 }
 
 LRESULT CALLBACK WinApp::WindowProc(HWND hwnd, UINT msg, WPARAM wparam, LPARAM lparam) {
+    // ESCキーでいつでも安全にゲームを終了できるようにする
+    if (msg == WM_KEYDOWN && wparam == VK_ESCAPE) {
+        PostQuitMessage(0);
+        return 0;
+    }
+
     // ImGuiにメッセージを渡す（ここが最重要：これがないとImGuiが操作できない）
     if (ImGui_ImplWin32_WndProcHandler(hwnd, msg, wparam, lparam)) {
         return true;

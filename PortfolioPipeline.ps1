@@ -1,4 +1,21 @@
-﻿param(
+﻿<#
+.SYNOPSIS
+    ポートフォリオ収集・整理・ビルド・検証を自動化する PowerShell パイプラインスクリプト。
+.DESCRIPTION
+    1. Python / Git の存在確認と requirements.txt による依存ライブラリの自動セットアップを行います。
+    2. config.psd1 および lib/ モジュールが配置されている場合、作品のソース取得・資料ダウンロード・MSBuild ビルド・成果物配置・スモークテストを実行します。
+.NOTES
+    動作前提条件:
+      - Windows PowerShell 5.1 以上 (本ファイルは BOM 付き UTF-8 で保存)
+      - Python 3.x (pip 利用可能) および Git が PATH に通っていること
+      - MSBuild を使用する場合は Visual Studio / Build Tools が導入されていること
+    実行権限 (実行ポリシー):
+      スクリプトの実行がブロックされる場合は、以下のいずれかで実行してください。
+        Set-ExecutionPolicy -ExecutionPolicy RemoteSigned -Scope CurrentUser
+      または単発実行:
+        powershell -ExecutionPolicy Bypass -File .\PortfolioPipeline.ps1
+#>
+param(
     [string]$TargetWork = $null,
     [switch]$SkipDownload,
     [switch]$SkipBuild,
@@ -78,12 +95,24 @@ try {
 
 Write-Host '--- 環境確認と準備が完了しました ---'
 
-# ライブラリの読み込み
+# ライブラリの読み込み (単体実行時は環境確認のみで正常終了)
 $libDir = Join-Path $PSScriptRoot 'lib'
-. (Join-Path $libDir 'ConfigAssert.ps1')
-. (Join-Path $libDir 'FileUtils.ps1')
-. (Join-Path $libDir 'BuildUtils.ps1')
-. (Join-Path $libDir 'PipelineTasks.ps1')
+$configPath = Join-Path $PSScriptRoot $configFileName
+if (-not (Test-Path $libDir) -and -not (Test-Path $configPath)) {
+    Write-Host '補足: lib フォルダおよび config.psd1 が未配置のため、環境確認のみで処理を終了します。' -ForegroundColor Yellow
+    exit 0
+}
+
+$requiredLibs = @('ConfigAssert.ps1', 'FileUtils.ps1', 'BuildUtils.ps1', 'PipelineTasks.ps1')
+foreach ($libFile in $requiredLibs) {
+    $libPath = Join-Path $libDir $libFile
+    if (-not (Test-Path $libPath)) {
+        Write-Host "エラーが発生しました: 必須ライブラリが見つかりません ($libPath)" -ForegroundColor Red
+        Read-Host '終了するには Enter キーを押してください...'
+        exit 1
+    }
+    . $libPath
+}
 $pyDownloadScript = Join-Path $libDir 'download_file.py'
 
 $pipelineSucceeded = $false
@@ -91,7 +120,6 @@ $intermediateDir = Join-Path $PSScriptRoot 'Intermediate'
 
 try {
     # 設定の読み込みと検証
-    $configPath = Join-Path $PSScriptRoot $configFileName
     if (-not (Test-Path $configPath)) {
         throw "$configFileName が見つかりません。"
     }
