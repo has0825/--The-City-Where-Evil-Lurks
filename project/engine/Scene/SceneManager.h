@@ -4,35 +4,53 @@
 #include <string>
 #include <memory>
 
-// シーン管理クラス (Singleton)
+namespace myEngine {
+
+/// <summary>
+/// ゲーム全体のシーン遷移・更新・描画およびロード演出を統括管理するシングルトンクラス。
+/// </summary>
 class SceneManager {
 public:
-    // シングルトンインスタンス取得
+    /// <summary>
+    /// シングルトンインスタンスを取得します。
+    /// </summary>
     static SceneManager* GetInstance();
 
-    // デストラクタ
+    /// <summary>
+    /// デストラクタ。保持しているシーンを解放します。
+    /// </summary>
     ~SceneManager();
 
-    // 更新
+    /// <summary>
+    /// 現在のシーンの更新・描画を行います。
+    /// </summary>
     void Update();
-    // 描画
     void Draw();
 
-    // シーン変更予約 (次のフレームの頭で切り替わる)
+    /// <summary>
+    /// 次フレームでのシーン切り替えを予約します。
+    /// </summary>
     void ChangeScene(const std::string& sceneName);
 
-    // ファクトリーのセット (初期化時に必須)
+    /// <summary>
+    /// シーン生成に使用するファクトリーを登録します。
+    /// </summary>
     void SetFactory(AbstractSceneFactory* factory) { sceneFactory_ = factory; }
 
-    // 直前のシーン名を取得
+    /// <summary>
+    /// 直前のシーン名を取得します。
+    /// </summary>
     const std::string& GetPreviousSceneName() const { return previousSceneName_; }
 
-    // 直前のシーンを描画
+    /// <summary>
+    /// 遷移演出用に退避した直前シーンを描画・解放します。
+    /// </summary>
     void DrawPreviousScene();
-    // 直前のシーンを完全に解放
     void ClearPreviousScene();
 
-    // ロード中かどうかを取得
+    /// <summary>
+    /// ロード状態および遷移先シーンを取得します。
+    /// </summary>
     bool IsLoading() const { return isLoading_; }
     BaseScene* GetNextScene() const { return nextScene_.get(); }
 
@@ -60,3 +78,5 @@ private:
     float loadProgress_ = 0.0f;
     bool isLoadCompleted_ = false;
 };
+
+} // namespace myEngine

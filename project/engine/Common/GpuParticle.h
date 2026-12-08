@@ -4,7 +4,11 @@
 #include <wrl.h>
 #include <cstdint>
 
-// 資料に基づいた構造体
+namespace myEngine {
+
+/// <summary>
+/// ComputeShader で更新する GPU パーティクル1粒分のデータ構造体。
+/// </summary>
 struct ParticleCS {
     Vector3 translate;
     Vector3 scale;
@@ -14,12 +18,17 @@ struct ParticleCS {
     Vector4 color;
 };
 
+/// <summary>
+/// パーティクル描画用のビュー射影・ビルボード行列の定数バッファ構造体。
+/// </summary>
 struct PerView {
     Matrix4x4 viewProjection;
     Matrix4x4 billboardMatrix;
 };
 
-// 資料に基づいたEmitter構造体
+/// <summary>
+/// 球状エミッターの位置・半径・射出数・射出間隔の定数バッファ構造体。
+/// </summary>
 struct EmitterSphere {
     Vector3 translate; // 位置
     float radius;      // 射出半径
@@ -29,24 +38,50 @@ struct EmitterSphere {
     uint32_t emit;     // 射出許可
 };
 
-// 資料に基づいたPerFrame構造体
+/// <summary>
+/// フレーム単位の経過時間情報の定数バッファ構造体。
+/// </summary>
 struct PerFrame {
     float time;
     float deltaTime;
 };
 
+/// <summary>
+/// ComputeShader によるGPUパーティクルの射出・更新・描画を管理するクラス。
+/// </summary>
 class GpuParticleManager {
 public:
     static const uint32_t kMaxParticles = 131072;
 
+    /// <summary>
+    /// パーティクル用リソースと SRV / UAV を生成します。
+    /// </summary>
     void Initialize(ID3D12Device* device);
+
+    /// <summary>
+    /// ビュー行列・経過時間を更新します。
+    /// </summary>
     void Update(const Matrix4x4& viewProjection, const Matrix4x4& billboardMatrix, float deltaTime);
+
+    /// <summary>
+    /// エミッター設定に従ってパーティクルを射出します（指定位置・個数での即時射出も可能）。
+    /// </summary>
     void Emit();
     void TriggerEmit(const Vector3& position, uint32_t count);
+
+    /// <summary>
+    /// ComputeShader でパーティクルの位置・寿命を更新します。
+    /// </summary>
     void UpdateCS();
+
+    /// <summary>
+    /// パーティクルをインスタンシング描画します。
+    /// </summary>
     void Draw(ID3D12GraphicsCommandList* commandList, D3D12_GPU_DESCRIPTOR_HANDLE textureHandle, D3D12_VERTEX_BUFFER_VIEW* vbView, D3D12_INDEX_BUFFER_VIEW* ibView);
 
-    // エミッターの位置を設定
+    /// <summary>
+    /// エミッターの位置を設定します。
+    /// </summary>
     void SetTranslate(const Vector3& translate) {
         if (emitterData_) {
             emitterData_->translate = translate;
@@ -54,6 +89,9 @@ public:
     }
 
 private:
+    /// <summary>
+    /// GPU バッファリソースおよび SRV / UAV を生成します。
+    /// </summary>
     void CreateResource();
     void CreateSrvUav();
 
@@ -92,3 +130,5 @@ private:
 
     float time_ = 0.0f;
 };
+
+} // namespace myEngine

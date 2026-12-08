@@ -5,28 +5,34 @@
 #include <d3d12.h>
 #include "Model.h"
 
+namespace myEngine {
+
+/// <summary>3Dモデルの読み込みと共通データのキャッシュを管理するシングルトンクラス。</summary>
 class ModelManager {
 public:
-    // シングルトンインスタンス取得（静的ローカル変数でnewを排除）
+    /// <summary>シングルトンインスタンスを取得する。</summary>
     static ModelManager* GetInstance();
 
-    // 初期化
+    /// <summary>Direct3Dデバイスを設定し初期化する。</summary>
     void Initialize(ID3D12Device* device);
 
-    // モデル生成（戻り値をunique_ptrにすることで所有権を明確化）
+    /// <summary>指定パスのモデルを読み込み、Modelインスタンスを生成する。</summary>
     std::unique_ptr<Model> CreateModel(const std::string& directoryPath, const std::string& filename);
 
 private:
+    /// <summary>シングルトン用のコンストラクタ・デストラクタおよびコピー禁止定義。</summary>
     ModelManager() = default;
     ~ModelManager() = default;
     ModelManager(const ModelManager&) = delete;
     ModelManager& operator=(const ModelManager&) = delete;
 
-    // 内部処理（shared_ptrを使用）
+    /// <summary>指定ファイルからモデル共通データを読み込みキャッシュに登録する。</summary>
     void LoadModel(const std::string& directoryPath, const std::string& filename);
 
 private:
     ID3D12Device* device_ = nullptr;
-    // 必須条件：shared_ptr を活用。これでプログラム終了時に全モデルが自動解放される
-    std::map<std::string, std::shared_ptr<ModelCommonData>> modelDatas_;
+    // モデル共通データを unique_ptr で管理（プログラム終了時に自動解放）
+    std::map<std::string, std::unique_ptr<ModelCommonData>> modelDatas_;
 };
+
+} // namespace myEngine

@@ -1,5 +1,7 @@
 #include "MathUtil.h"
 
+namespace myEngine {
+
 Matrix4x4 MakeIdentity4x4()
 {
 	Matrix4x4 result{};
@@ -97,7 +99,7 @@ Matrix4x4 MakeAffineMatrix(const Vector3& scale, const Quaternion& rotate, const
 	return Multiply(Multiply(scaleMatrix, rotateMatrix), translateMatrix);
 }
 
-Matrix4x4 Inverse(Matrix4x4 m)
+Matrix4x4 Inverse(const Matrix4x4& m)
 {
 	Matrix4x4 result;
 	float det;
@@ -262,3 +264,5 @@ Matrix4x4 Transpose(const Matrix4x4& m) {
 	}
 	return result;
 }
+
+} // namespace myEngine

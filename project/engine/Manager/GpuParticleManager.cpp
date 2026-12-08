@@ -5,6 +5,8 @@
 #include "GraphicsPipeline.h"
 #include <cassert>
 
+namespace myEngine {
+
 void GpuParticleManager::Initialize(ID3D12Device* device) {
     device_ = device;
     CreateResource();
@@ -209,3 +211,5 @@ void GpuParticleManager::CreateSrvUav() {
     freeListIndexUavHandleGPU_ = srvManager->GetGPUDescriptorHandle(freeListIndexUavIndex_);
     freeListUavHandleGPU_ = srvManager->GetGPUDescriptorHandle(freeListUavIndex_);
 }
+
+} // namespace myEngine

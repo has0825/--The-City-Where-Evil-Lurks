@@ -7,6 +7,8 @@
 #include <algorithm>
 #include <cstdlib>
 
+using namespace myEngine;
+
 void ClearScene::Initialize() {
     // 前のシーンのリソースを即座に解放
     SceneManager::GetInstance()->ClearPreviousScene();
@@ -54,6 +56,15 @@ void ClearScene::Initialize() {
     clearModel_->transform.scale = { 0.4f, 0.4f, 0.4f }; // サイズを小さく
     clearModel_->transform.rotate = { 0.0f, 3.14159265f, 0.0f };
     clearModel_->transform.translate = { 0.0f, 0.0f, 20.0f }; // 遠く、中央付近に配置
+
+    clearOnlyModel_ = Model::LoadGLTF("Resources/Clear/Clear_only.obj", device);
+    if (clearOnlyModel_) {
+        clearOnlyModel_->transform = clearModel_->transform;
+    }
+
+    pushRtBannerSprite_ = Sprite::Create("Clear/push_rt_title.png", { 0.0f, 0.0f });
+    padRtIconSprite_    = Sprite::Create("ui/pad_rt.png", { 0.0f, 0.0f });
+    padRtRippleSprite_  = Sprite::Create("circle2.png", { 0.0f, 0.0f });
 
     // 背景を飛ぶプレイヤーモデルのロード（遠くの夜空を真っ直ぐ飛行し、風景に溶け込むように調整）
     playerModel_ = Model::LoadGLTF("Resources/Player2/Player.obj", device);
@@ -393,8 +404,8 @@ void ClearScene::Update() {
 
     clearStayTimer_ += kDeltaTime;
 
-    // スペースキーで「手前接近→遠くへ飛び去り→星輝き」演出を開始
-    if (!isReturningToTitle_ && input_->IsKeyTriggered(DIK_SPACE)) {
+    // スペースキーまたはRTで「手前接近→遠くへ飛び去り→星輝き」演出を開始
+    if (!isReturningToTitle_ && (input_->IsKeyTriggered(DIK_SPACE) || input_->IsRightTriggerTriggered())) {
         if (playerModel_) {
             isReturningToTitle_ = true;
             hasTriggeredStarFlash_ = false;
@@ -456,8 +467,10 @@ void ClearScene::Draw() {
         if (directionalLightResource_) commandList->SetGraphicsRootConstantBufferView(4, directionalLightResource_->GetGPUVirtualAddress());
         if (cameraResource_) commandList->SetGraphicsRootConstantBufferView(5, cameraResource_->GetGPUVirtualAddress());
 
-        if (clearModel_) {
-            clearModel_->DrawModel(
+        const bool isPadConnected = (input_ && input_->IsControllerConnected());
+        Model* activeClearModel = (isPadConnected && clearOnlyModel_) ? clearOnlyModel_.get() : clearModel_.get();
+        if (activeClearModel) {
+            activeClearModel->DrawModel(
                 commandList,
                 TextureManager::GetInstance()->GetSrvHandleGPU("Clear/Clear.png"),
                 TextureManager::GetInstance()->GetSrvHandleGPU("test.dds")
@@ -498,5 +511,34 @@ void ClearScene::Draw() {
                 );
             }
         }
+    }
+
+    // ── コントローラー接続時：画面下部に「PRESS [動くRTボタン] TO TITLE」を描画 ──
+    if (input_ && input_->IsControllerConnected() && !isReturningToTitle_ &&
+        graphicsPipeline_ && graphicsPipeline_->GetSpriteRootSignature() && graphicsPipeline_->GetSpritePipelineState()) {
+        commandList->SetGraphicsRootSignature(graphicsPipeline_->GetSpriteRootSignature());
+        commandList->SetPipelineState(graphicsPipeline_->GetSpritePipelineState());
+
+        const float clientW = static_cast<float>(WinApp::kClientWidth);
+        const float clientH = static_cast<float>(WinApp::kClientHeight);
+        const float halfClientW = clientW * 0.5f;
+        const float halfClientH = clientH * 0.5f;
+        Matrix4x4 projectionSprite = MakeOrthographicMatrix(-halfClientW, halfClientH, halfClientW, -halfClientH, 0.0f, 100.0f);
+        Matrix4x4 viewProjSprite = Multiply(MakeIdentity4x4(), projectionSprite);
+
+        const float pushY = -halfClientH + 115.0f;
+        float pulseAlpha = 0.72f + 0.28f * std::sin(clearStayTimer_ * 2.6f);
+        if (pushRtBannerSprite_) {
+            const float bannerW = 540.0f;
+            const float bannerH = bannerW * (84.0f / 720.0f);
+            pushRtBannerSprite_->DrawCentered(commandList, viewProjSprite, 0.0f, pushY, bannerW, bannerH, 0.0f, { 1.0f, 1.0f, 1.0f, pulseAlpha });
+        }
+
+        // 共通UIヘルパーによる押し込み＆波紋アニメーション付きRTボタン描画
+        Sprite::DrawAnimatedRtPrompt(
+            commandList, viewProjSprite,
+            padRtIconSprite_.get(), padRtRippleSprite_.get(),
+            0.0f, pushY, clearStayTimer_, 1.0f,
+            input_->GetRightTrigger(), input_->IsRightTriggerPressed());
     }
 }

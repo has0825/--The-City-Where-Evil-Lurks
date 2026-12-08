@@ -1,21 +1,29 @@
 #pragma once
 #include "MathTypes.h"
 
-// シーンの基底クラス
+namespace myEngine {
+
+/// <summary>
+/// 各ゲームシーンの共通インターフェースを定義する基底クラス。
+/// </summary>
 class BaseScene {
 public:
+    /// <summary>
+    /// 仮想デストラクタ。
+    /// </summary>
     virtual ~BaseScene() = default;
 
-    // 初期化
+    /// <summary>
+    /// シーンの初期化・終了・更新・描画処理を行います。
+    /// </summary>
     virtual void Initialize() = 0;
-    // 終了処理
     virtual void Finalize() = 0;
-    // 更新
     virtual void Update() = 0;
-    // 描画
     virtual void Draw() = 0;
 
-    // 画面遷移演出でゲーム内プレイヤーモデルと重なるためのターゲット変換情報取得
+    /// <summary>
+    /// 画面遷移演出でゲーム内プレイヤーモデルと重なるためのターゲット変換情報を取得します。
+    /// </summary>
     virtual bool GetTransitionPlayerTarget(
         Matrix4x4& outFighterWorld,
         Matrix4x4& outViewProj,
@@ -32,3 +40,5 @@ public:
         return false;
     }
 };
+
+} // namespace myEngine

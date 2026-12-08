@@ -1,4 +1,4 @@
-﻿#include "GamePlayScene.h"
+#include "GamePlayScene.h"
 #include "WinApp.h"
 #include "SceneManager.h"
 #include "ClearScene.h"
@@ -24,6 +24,8 @@
 #ifndef M_PI
 #define M_PI 3.14159265358979323846
 #endif
+
+using namespace myEngine;
 
 
 namespace {
@@ -161,6 +163,11 @@ void GamePlayScene::Initialize() {
             outfile.close();
         }
     }
+
+    // 外部ファイルからゲームバランス＆エフェクトプリセットを読み込む
+    InitializeDefaultEffectPresets();
+    LoadEffectPresetsFromFile();
+    LoadGameParamsFromFile();
 
     dxCommon_ = DirectXCommon::GetInstance();
     input_ = Input::GetInstance();
@@ -975,44 +982,6 @@ void GamePlayScene::Initialize() {
     if (isTitleMode_) {
         phaseIntroTimer_ = -1.0f; // 演出無効
     }
-
-    /*
-    // 現在の配置をBlender用にファイル出力する
-    std::ofstream layoutFile("Resources/scene_layout.txt");
-    if (layoutFile.is_open()) {
-        float kFloorHeight = 10.0f;
-        for (int i = 0; i < kMaxBuildings; ++i) {
-            for (int f = 0; f < buildings_[i].floors; ++f) {
-                Vector3 floorPos = buildings_[i].position;
-                floorPos.y = -20.0f + (float)f * kFloorHeight + kFloorHeight * 0.5f;
-                layoutFile << "BUILDING," 
-                           << floorPos.x << "," << floorPos.y << "," << floorPos.z << ","
-                           << buildings_[i].scale.x << "," << buildings_[i].scale.y << "," << buildings_[i].scale.z << ","
-                           << buildings_[i].rotate.x << "," << buildings_[i].rotate.y << "," << buildings_[i].rotate.z << "\n";
-            }
-        }
-        for (int i = 0; i < kNumFloors; ++i) {
-            layoutFile << "FLOOR," 
-                       << floorPositions_[i].x << "," << floorPositions_[i].y << "," << floorPositions_[i].z << ","
-                       << 300.0f << "," << 1.0f << "," << kFloorSizeZ << "\n";
-        }
-        // 自機初期位置の出力
-        layoutFile << "PLAYER," 
-                   << 0.0f << "," << kFighterYOffset << "," << fighterWorldZ_ << ","
-                   << 10.0f << "," << 10.0f << "," << 10.0f << ","
-                   << 0.0f << "," << 0.0f << "," << 0.0f << "\n";
-        // 敵の初期位置の出力
-        for (int i = 0; i < kMaxEnemies; ++i) {
-            if (enemies_[i].isAlive) {
-                layoutFile << "ENEMY," 
-                           << enemies_[i].position.x << "," << enemies_[i].position.y << "," << enemies_[i].position.z << ","
-                           << enemies_[i].scale.x << "," << enemies_[i].scale.y << "," << enemies_[i].scale.z << ","
-                           << enemies_[i].rotate.x << "," << enemies_[i].rotate.y << "," << enemies_[i].rotate.z << "\n";
-            }
-        }
-        layoutFile.close();
-    }
-    */
 
     // ── scene_layout.txt のインポート処理 ──
     int floorCount = 0;
@@ -1854,6 +1823,20 @@ void GamePlayScene::Initialize() {
     controlUiLabelLockOn_= Sprite::Create("ui/label_lockon.png", { 0.0f, 0.0f });
     controlUiKeyShift_   = Sprite::Create("ui/key_shift.png", { 0.0f, 0.0f });
     controlUiLabelBoost_ = Sprite::Create("ui/label_boost.png", { 0.0f, 0.0f });
+    controlUiPadStickBaseL_   = Sprite::Create("ui/pad_stick_base.png", { 0.0f, 0.0f });
+    controlUiPadStickL_       = Sprite::Create("ui/pad_stick_l.png", { 0.0f, 0.0f });
+    controlUiPadStickArrowsL_ = Sprite::Create("ui/mouse_arrows.png", { 0.0f, 0.0f });
+    controlUiPadStickBaseR_   = Sprite::Create("ui/pad_stick_base.png", { 0.0f, 0.0f });
+    controlUiPadStickR_       = Sprite::Create("ui/pad_stick_r.png", { 0.0f, 0.0f });
+    controlUiPadRt_           = Sprite::Create("ui/pad_rt.png", { 0.0f, 0.0f });
+    controlUiPadLb_           = Sprite::Create("ui/pad_lb.png", { 0.0f, 0.0f });
+    controlUiPadLt_           = Sprite::Create("ui/pad_lt.png", { 0.0f, 0.0f });
+    TextureManager::GetInstance()->LoadTexture("ui/evil_noise.png");
+    evilAuraSrvHandleGPU_ = TextureManager::GetInstance()->GetSrvHandleGPU("ui/evil_noise.png");
+    for (int i = 0; i < 2; ++i) {
+        cornerPadStickBase_[i] = Sprite::Create("ui/pad_stick_base.png", { 0.0f, 0.0f });
+        cornerPadStickCap_[i]  = Sprite::Create("ui/pad_stick_l.png", { 0.0f, 0.0f });
+    }
     lockOnCtLabelSprite_    = Sprite::Create("ui/label_lockon_ct.png", { 0.0f, 0.0f });
     lockOnReadyLabelSprite_ = Sprite::Create("ui/label_lockon_ready.png", { 0.0f, 0.0f });
     lockOnCtDigitSprites_[0] = Sprite::Create("number/0.png", { 0.0f, 0.0f });
@@ -1871,6 +1854,9 @@ void GamePlayScene::Initialize() {
     prevMousePosForUi_ = { 0.0f, 0.0f };
     controlUiMouseOffset_ = { 0.0f, 0.0f };
     controlUiClickAnim_ = 1.0f;
+    aimCursorPos_ = { static_cast<float>(WinApp::kClientWidth) * 0.5f, static_cast<float>(WinApp::kClientHeight) * 0.5f };
+    prevRawMousePos_ = { 0.0f, 0.0f };
+    isAimCursorInitialized_ = false;
     isLockOnMode_ = false;
     isLockOnDragging_ = false;
     lockOnTimer_ = 0.0f;
@@ -2242,8 +2228,28 @@ void GamePlayScene::Update() {
         for (auto& b : playerBullets_) {
             b.currentTime = b.lifeTime;
         }
-        // ボスの蜘蛛の巣弾などをクリア
-        bossWebBullets_.clear();
+        // ボスの攻撃・デバフ（蜘蛛の巣弾、画面蜘蛛の巣、投げビル、レーザー等）をすべて即座に消去
+        for (auto& web : bossWebBullets_) {
+            web.isAlive = false;
+        }
+        if (webBulletInstancingData_) {
+            for (int i = 0; i < kMaxWebBullets; ++i) {
+                webBulletInstancingData_[i].World = MakeIdentity4x4();
+                webBulletInstancingData_[i].WVP = MakeIdentity4x4();
+                webBulletInstancingData_[i].color = { 1.0f, 1.0f, 1.0f, 0.0f };
+            }
+        }
+        screenWebTimer_ = 0.0f;
+        if (screenWebTransformData_) {
+            screenWebTransformData_->World = MakeIdentity4x4();
+            screenWebTransformData_->WVP = MakeIdentity4x4();
+            screenWebTransformData_->color = { 1.0f, 1.0f, 1.0f, 0.0f };
+        }
+        playerSpeedDebuffTimer_ = 0.0f;
+        bossActionState_ = BossActionState::kIdle;
+        bossActionTimer_ = 0.0f;
+        bossLaserTimer_ = 0.0f;
+        bossThrownBuilding_.isAlive = false;
     }
 
     if (isBossDefeatedSequence_) {
@@ -3240,17 +3246,15 @@ void GamePlayScene::Update() {
         ImGui::DragFloat3("Boss Web Fire Offset (Ass)", &bossWebFireOffset_.x, 0.1f, -100.0f, 100.0f, "%.2f");
         
         ImGui::Text("--- Symmetrical Leg Pairs (X, Y, Z Offsets) ---");
-        ImGui::DragFloat3("Pair 0 (Front) Offset", &bossLegPairPos0_.x, 0.05f, -20.0f, 20.0f, "%.2f");
-        ImGui::DragFloat("Pair 0 (Front) RotY", &bossLegPairRotY0_, 1.0f, -180.0f, 180.0f, "%.1f");
-        
-        ImGui::DragFloat3("Pair 1 (Mid-Front) Offset", &bossLegPairPos1_.x, 0.05f, -20.0f, 20.0f, "%.2f");
-        ImGui::DragFloat("Pair 1 (Mid-Front) RotY", &bossLegPairRotY1_, 1.0f, -180.0f, 180.0f, "%.1f");
-        
-        ImGui::DragFloat3("Pair 2 (Mid-Back) Offset", &bossLegPairPos2_.x, 0.05f, -20.0f, 20.0f, "%.2f");
-        ImGui::DragFloat("Pair 2 (Mid-Back) RotY", &bossLegPairRotY2_, 1.0f, -180.0f, 180.0f, "%.1f");
-        
-        ImGui::DragFloat3("Pair 3 (Back) Offset", &bossLegPairPos3_.x, 0.05f, -20.0f, 20.0f, "%.2f");
-        ImGui::DragFloat("Pair 3 (Back) RotY", &bossLegPairRotY3_, 1.0f, -180.0f, 180.0f, "%.1f");
+        static constexpr const char* kLegPairLabels[kBossLegPairCount] = {
+            "Pair 0 (Front)", "Pair 1 (Mid-Front)", "Pair 2 (Mid-Back)", "Pair 3 (Back)"
+        };
+        for (int p = 0; p < kBossLegPairCount; ++p) {
+            std::string offsetLabel = std::string(kLegPairLabels[p]) + " Offset";
+            std::string rotLabel = std::string(kLegPairLabels[p]) + " RotY";
+            ImGui::DragFloat3(offsetLabel.c_str(), &bossLegPairs_[p].pos.x, 0.05f, -20.0f, 20.0f, "%.2f");
+            ImGui::DragFloat(rotLabel.c_str(), &bossLegPairs_[p].rotY, 1.0f, -180.0f, 180.0f, "%.1f");
+        }
 
         ImGui::Text("--- Leg Local Pivot Offset ---");
         ImGui::DragFloat("Pivot Y (Up/Down)", &bossLegPivotY_, 0.01f, -1.0f, 1.0f, "%.2f");
@@ -3260,6 +3264,17 @@ void GamePlayScene::Update() {
         ImGui::DragFloat("Walk Speed", &bossLegSwingSpeed_, 0.1f, 0.0f, 20.0f, "%.1f");
         ImGui::DragFloat("Walk Swing Range", &bossLegSwingRange_, 0.01f, 0.0f, 2.0f, "%.2f");
         ImGui::DragFloat("Walk Step Lift Range", &bossLegLiftRange_, 0.05f, 0.0f, 10.0f, "%.2f");
+    }
+
+    // 外部ファイルへの調整値保存＆ホットリロード
+    ImGui::Separator();
+    ImGui::TextColored(ImVec4(0.4f, 0.9f, 1.0f, 1.0f), "[External Param File: Resources/game_params.txt]");
+    if (ImGui::Button("Save Params to File")) {
+        SaveGameParamsToFile();
+    }
+    ImGui::SameLine();
+    if (ImGui::Button("Reload Params from File")) {
+        LoadGameParamsFromFile();
     }
 
     ImGui::Separator();
@@ -3313,22 +3328,7 @@ void GamePlayScene::Update() {
     } else {
         ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.1f, 0.6f, 0.2f, 1.0f));
         if (ImGui::Button("[REC] Start Replay (R key)")) {
-            replayRecording_ = true;
-            replayFrameCounter_ = 0;
-            replaySessionIndex_++;
-            std::string filename = "Resources/replay_frames_" + std::to_string(replaySessionIndex_) + ".csv";
-            std::ofstream repFileHdr(filename, std::ios::trunc);
-            if (repFileHdr.is_open()) {
-                repFileHdr << "frame,px,py,pz,proll,ppitch";
-                for (int i = 0; i < kMaxEnemies; ++i) {
-                    repFileHdr << ",e" << i << "_alive,e" << i << "_x,e" << i << "_y,e" << i << "_z,e" << i << "_rz";
-                }
-                for (int i = 0; i < 20; ++i) {
-                    repFileHdr << ",b" << i << "_alive,b" << i << "_x,b" << i << "_y,b" << i << "_z";
-                }
-                repFileHdr << ",boss_active,boss_x,boss_y,boss_z,boss_ry\n";
-                repFileHdr.close();
-            }
+            StartReplayRecording();
         }
         ImGui::PopStyleColor();
     }
@@ -3365,7 +3365,7 @@ void GamePlayScene::Update() {
     if (input_->IsKeyTriggered(DIK_G)) useGravity_ = !useGravity_;
 
     // SPACEキーを押した瞬間にSEを再生（戦闘機モード以外のみ。戦闘機モードはブーストSE対応予定）
-    if (input_->IsKeyTriggered(DIK_SPACE) && sceneMode_ != SceneMode::kFighter) {
+    if ((input_->IsKeyTriggered(DIK_SPACE) || input_->IsRightTriggerTriggered()) && sceneMode_ != SceneMode::kFighter) {
         PlaySE(jumpSE_, false, 1.0f);
     }
     EulerTransform& camTrans = camera_->GetTransform();
@@ -3505,9 +3505,9 @@ void GamePlayScene::Update() {
     } else if (sceneMode_ == SceneMode::kFighter) {
         // --- 戦闘機（レールシューター）モード ---
 
-        // ── ブースト処理（LSHIFTで発動、バレルロール終了と同時に自動で戻る） ────────────────
+        // ── ブースト処理（LSHIFTまたはLBで発動、バレルロール終了と同時に自動で戻る） ────────────────
         bool isBossIntro = (bossAppearanceTimer_ > 0.0f);
-        if (input_->IsKeyTriggered(DIK_LSHIFT) && !(phaseIntroTimer_ >= 0.0f) && !isBossIntro && !isWaitingForTransition && !isBossDefeatedSequence_ && !isTitleMode_) {
+        if ((input_->IsKeyTriggered(DIK_LSHIFT) || input_->IsPadButtonTriggered(XINPUT_GAMEPAD_LEFT_SHOULDER)) && !(phaseIntroTimer_ >= 0.0f) && !isBossIntro && !isWaitingForTransition && !isBossDefeatedSequence_ && !isTitleMode_) {
             if (!isBarrelRolling_) {
                 isBoosting_ = true;
                 isBarrelRolling_ = true;
@@ -3609,9 +3609,12 @@ void GamePlayScene::Update() {
                 const CornerInfo& corner = corners_[activeCornerIndex_];
                 cornerTimer_ += kDeltaTime;
 
-                // Aキー（左）または Dキー（右）の長押し入力判定
-                bool holdA = input_->IsKeyPressed(DIK_A) && !input_->IsKeyPressed(DIK_D);
-                bool holdD = input_->IsKeyPressed(DIK_D) && !input_->IsKeyPressed(DIK_A);
+                // Aキー（左）または Dキー（右）、およびコントローラー左スティック左右/十字キーの長押し入力判定
+                Vector2 cornerStick = input_->GetLeftStick();
+                bool pressLeft  = input_->IsKeyPressed(DIK_A) || (cornerStick.x < -0.45f) || input_->IsPadButtonPressed(XINPUT_GAMEPAD_DPAD_LEFT);
+                bool pressRight = input_->IsKeyPressed(DIK_D) || (cornerStick.x > 0.45f)  || input_->IsPadButtonPressed(XINPUT_GAMEPAD_DPAD_RIGHT);
+                bool holdA = pressLeft && !pressRight;
+                bool holdD = pressRight && !pressLeft;
                 int newHoldDir = holdA ? -1 : (holdD ? 1 : 0);
 
                 if (newHoldDir != 0) {
@@ -3782,10 +3785,18 @@ void GamePlayScene::Update() {
                 if (input_->IsKeyPressed(DIK_S)) inputDir.y -= 1.0f;
                 if (input_->IsKeyPressed(DIK_A)) inputDir.x -= 1.0f;
                 if (input_->IsKeyPressed(DIK_D)) inputDir.x += 1.0f;
+
+                // コントローラー左スティックによる移動入力
+                Vector2 leftStick = input_->GetLeftStick();
+                inputDir.x += leftStick.x;
+                inputDir.y += leftStick.y;
             }
 
-            if (inputDir.x != 0 || inputDir.y != 0) {
-                inputDir = Normalize(inputDir);
+            float inputLenSq = inputDir.x * inputDir.x + inputDir.y * inputDir.y;
+            if (inputLenSq > 1e-6f) {
+                if (inputLenSq > 1.0f) {
+                    inputDir = Normalize(inputDir);
+                }
                 float speedFactor = (playerSpeedDebuffTimer_ > 0.0f) ? 0.5f : 1.0f;
                 
                 // 横移動：傾き（ロール）に応じて移動量を決定し、動き出しをワンテンポ遅らせる
@@ -4511,24 +4522,10 @@ void GamePlayScene::Update() {
 
             // ── リプレイ録画 (RキーでON/OFF, 録画中は毎フレームCSVに追記) ──
             if (input_->IsKeyTriggered(DIK_R) && !(phaseIntroTimer_ >= 0.0f) && !isTitleMode_) {
-                replayRecording_ = !replayRecording_;
                 if (replayRecording_) {
-                    replayFrameCounter_ = 0;
-                    replaySessionIndex_++;
-                    std::string filename = "Resources/replay_frames_" + std::to_string(replaySessionIndex_) + ".csv";
-                    // ヘッダー行を一度書いて初期化
-                    std::ofstream repFile(filename, std::ios::trunc);
-                    if (repFile.is_open()) {
-                        repFile << "frame,px,py,pz,proll,ppitch";
-                        for (int i = 0; i < kMaxEnemies; ++i) {
-                            repFile << ",e" << i << "_alive,e" << i << "_x,e" << i << "_y,e" << i << "_z,e" << i << "_rz";
-                        }
-                        for (int i = 0; i < 20; ++i) {
-                            repFile << ",b" << i << "_alive,b" << i << "_x,b" << i << "_y,b" << i << "_z";
-                        }
-                        repFile << ",boss_active,boss_x,boss_y,boss_z,boss_ry\n";
-                        repFile.close();
-                    }
+                    replayRecording_ = false;
+                } else {
+                    StartReplayRecording();
                 }
             }
 
@@ -4619,9 +4616,141 @@ void GamePlayScene::Update() {
                 }
             }
 
-            Vector2 mousePos = input_->GetMousePosition();
-            mousePos.x = std::clamp(mousePos.x, 0.0f, clientW);
-            mousePos.y = std::clamp(mousePos.y, 0.0f, clientH);
+            Vector2 rawMousePos = input_->GetMousePosition();
+            bool isMouseMovedThisFrame = false;
+            if (!isAimCursorInitialized_) {
+                aimCursorPos_ = input_->IsControllerConnected()
+                    ? Vector2{ clientW * 0.5f, clientH * 0.5f }
+                    : rawMousePos;
+                prevRawMousePos_ = rawMousePos;
+                isAimCursorInitialized_ = true;
+            } else {
+                float mouseMoveSq = (rawMousePos.x - prevRawMousePos_.x) * (rawMousePos.x - prevRawMousePos_.x) +
+                                    (rawMousePos.y - prevRawMousePos_.y) * (rawMousePos.y - prevRawMousePos_.y);
+                if (mouseMoveSq > 1.0f) {
+                    aimCursorPos_ = rawMousePos;
+                    isMouseMovedThisFrame = true;
+                }
+                prevRawMousePos_ = rawMousePos;
+            }
+
+            // コントローラー右スティックでエイムカーソルを移動
+            Vector2 rightStick = input_->GetRightStick();
+            if (rightStick.x != 0.0f || rightStick.y != 0.0f) {
+                constexpr float kRightStickAimSpeed = 860.0f;
+                aimCursorPos_.x += rightStick.x * kRightStickAimSpeed * kDeltaTime;
+                aimCursorPos_.y -= rightStick.y * kRightStickAimSpeed * kDeltaTime;
+            }
+
+            aimCursorPos_.x = std::clamp(aimCursorPos_.x, 0.0f, clientW);
+            aimCursorPos_.y = std::clamp(aimCursorPos_.y, 0.0f, clientH);
+
+            // ── コントローラー時限定のエイムアシスト（近くの敵・弱点へ軽く吸い付く） ──
+            if (input_->IsControllerConnected() && !isMouseMovedThisFrame &&
+                !isTitleMode_ && !isBossIntro && !(phaseIntroTimer_ >= 0.0f) &&
+                !isBossDefeatedSequence_ && !isPlayerDeathSequence_ &&
+                cornerState_ == CornerTurnState::kNone) {
+
+                Matrix4x4 aimViewProj = Multiply(camera_->GetViewMatrix(), camera_->GetProjectionMatrix());
+                auto projectWorldToClient = [&](const Vector3& worldPos, Vector2& outClient) -> bool {
+                    Vector4 clip = Multiply(Vector4{ worldPos.x, worldPos.y, worldPos.z, 1.0f }, aimViewProj);
+                    if (clip.w <= 0.1f) return false;
+                    float pNdcX = clip.x / clip.w;
+                    float pNdcY = clip.y / clip.w;
+                    outClient.x = (pNdcX * 0.5f + 0.5f) * clientW;
+                    outClient.y = (0.5f - pNdcY * 0.5f) * clientH;
+                    return (outClient.x >= -60.0f && outClient.x <= clientW + 60.0f &&
+                            outClient.y >= -60.0f && outClient.y <= clientH + 60.0f);
+                };
+
+                const float kAssistRadius = isLockOnMode_ ? 190.0f : 165.0f;
+                float bestDist = kAssistRadius;
+                bool hasAssistTarget = false;
+                Vector2 bestTargetClient = aimCursorPos_;
+
+                auto considerTarget = [&](const Vector3& worldPos) {
+                    Vector2 sp{};
+                    if (!projectWorldToClient(worldPos, sp)) return;
+                    float dx = sp.x - aimCursorPos_.x;
+                    float dy = sp.y - aimCursorPos_.y;
+                    float dist = std::sqrt(dx * dx + dy * dy);
+                    if (dist < bestDist) {
+                        bestDist = dist;
+                        bestTargetClient = sp;
+                        hasAssistTarget = true;
+                    }
+                };
+
+                if (currentPhase_ == GamePhase::kBossFight && bossHP_ > 0.0f) {
+                    float bodyBounce = (bossLegSwingSpeed_ > 0.0f) ? (std::sin(bossTime_ * 2.0f) * bossBodyBounceRange_) : 0.0f;
+                    float bossYAttackOffset = 0.0f;
+                    if (bossActionState_ == BossActionState::kLegAttack) {
+                        if (bossActionTimer_ <= 5.0f) {
+                            bossYAttackOffset = std::lerp(0.0f, -4.0f, bossActionTimer_ / 5.0f);
+                        } else if (bossActionTimer_ <= 5.3f) {
+                            bossYAttackOffset = std::lerp(-4.0f, -6.0f, (bossActionTimer_ - 5.0f) / 0.3f);
+                        } else if (bossActionTimer_ <= 6.8f) {
+                            bossYAttackOffset = std::lerp(-6.0f, 0.0f, (bossActionTimer_ - 5.3f) / 1.5f);
+                        }
+                    }
+                    Vector3 bossTargetWorld = GetBossPosition(bodyBounce, 0.0f, bossYAttackOffset);
+
+                    if (isLockOnMode_ && hasBossLockOnNodes_) {
+                        for (int n = 0; n < kNumBossLockOnNodes; ++n) {
+                            if (bossLockOnNodes_[n].isLocked) continue;
+                            considerTarget(Add(bossTargetWorld, bossLockOnNodes_[n].localOffset));
+                        }
+                    } else {
+                        considerTarget(bossTargetWorld);
+                    }
+                } else {
+                    for (int eIdx = 0; eIdx < static_cast<int>(enemies_.size()); ++eIdx) {
+                        const auto& enemy = enemies_[eIdx];
+                        if (!enemy.isAlive) continue;
+                        Vector3 toEnemy = Subtract(enemy.position, fighterWorldPos);
+                        float forwardDot = toEnemy.x * playerRailDir.x + toEnemy.y * playerRailDir.y + toEnemy.z * playerRailDir.z;
+                        if (forwardDot <= 5.0f) continue;
+
+                        if (isLockOnMode_) {
+                            bool alreadyLocked = false;
+                            for (const auto& lt : lockOnTargets_) {
+                                if (!lt.isBoss && lt.enemyIndex == eIdx) {
+                                    alreadyLocked = true;
+                                    break;
+                                }
+                            }
+                            if (alreadyLocked) continue;
+                        }
+                        considerTarget(enemy.position);
+                    }
+                }
+
+                if (hasAssistTarget && bestDist > 0.5f) {
+                    float proximity = 1.0f - (bestDist / kAssistRadius);
+                    float stickMag = std::sqrt(rightStick.x * rightStick.x + rightStick.y * rightStick.y);
+                    float assistRate = 0.15f + 0.17f * proximity; // しっかり吸い付く強さ
+
+                    if (stickMag > 0.15f) {
+                        // 右スティックでターゲットから離れようとしている時は吸い付きを弱めて離脱しやすくする
+                        Vector2 toTarget = { bestTargetClient.x - aimCursorPos_.x, bestTargetClient.y - aimCursorPos_.y };
+                        float toTargetLen = std::sqrt(toTarget.x * toTarget.x + toTarget.y * toTarget.y);
+                        Vector2 stickScreenDir = { rightStick.x / stickMag, -rightStick.y / stickMag };
+                        float alignDot = (toTargetLen > 1e-4f)
+                            ? ((toTarget.x / toTargetLen) * stickScreenDir.x + (toTarget.y / toTargetLen) * stickScreenDir.y)
+                            : 0.0f;
+                        if (alignDot < 0.0f) {
+                            assistRate = 0.025f; // 反対方向へ動かしている時はスムーズに離脱
+                        } else {
+                            assistRate = 0.11f + 0.13f * proximity;
+                        }
+                    }
+
+                    aimCursorPos_.x = std::clamp(std::lerp(aimCursorPos_.x, bestTargetClient.x, assistRate), 0.0f, clientW);
+                    aimCursorPos_.y = std::clamp(std::lerp(aimCursorPos_.y, bestTargetClient.y, assistRate), 0.0f, clientH);
+                }
+            }
+
+            Vector2 mousePos = aimCursorPos_;
 
             float ndcX = (mousePos.x / clientW) * 2.0f - 1.0f;
             float ndcY = 1.0f - (mousePos.y / clientH) * 2.0f;
@@ -4786,7 +4915,7 @@ void GamePlayScene::Update() {
                 prevMousePosForUi_ = curM;
                 controlUiMouseOffset_.x = std::lerp(controlUiMouseOffset_.x, mdx, 0.25f);
                 controlUiMouseOffset_.y = std::lerp(controlUiMouseOffset_.y, mdy, 0.25f);
-                if (input_->IsMouseTriggered(0)) {
+                if (input_->IsMouseTriggered(0) || input_->IsRightTriggerTriggered()) {
                     controlUiClickAnim_ = 0.0f;
                 } else {
                     controlUiClickAnim_ = (std::min)(1.0f, controlUiClickAnim_ + kDeltaTime * 3.5f);
@@ -4935,8 +5064,9 @@ void GamePlayScene::Update() {
                     lockOnTargets_.end()
                 );
 
-                // 左クリックを押して長押し開始 → 長押し中にカーソルが敵・ボスの弱点ノードに触れたら順番に繋ぐ
-                if (input_->IsMousePressed(0)) {
+                // 左クリックまたはRT長押し開始 → 長押し中にカーソルが敵・ボスの弱点ノードに触れたら順番に繋ぐ
+                bool isFireHold = input_->IsMousePressed(0) || input_->IsRightTriggerPressed();
+                if (isFireHold) {
                     isLockOnDragging_ = true;
                     if (hoveredBoss && hoveredBossNodeIndex >= 0) {
                         tryAddLockOnTarget(true, -1, hoveredBossNodeIndex, hoveredBossOffset);
@@ -4945,15 +5075,15 @@ void GamePlayScene::Update() {
                     }
                 }
 
-                // 5秒経過（強制発動）または左クリックを長押し状態から離した瞬間（任意発動）、またはQキー再押しで一気に倒す！
-                bool releasedAfterDrag = isLockOnDragging_ && !input_->IsMousePressed(0);
-                if (lockOnTimer_ >= kLockOnMaxDuration || releasedAfterDrag || input_->IsKeyTriggered(DIK_Q)) {
+                // 5秒経過（強制発動）または左クリック/RTを長押し状態から離した瞬間（任意発動）、またはQキー/LT再押しで一気に倒す！
+                bool releasedAfterDrag = isLockOnDragging_ && !isFireHold;
+                if (lockOnTimer_ >= kLockOnMaxDuration || releasedAfterDrag || input_->IsKeyTriggered(DIK_Q) || input_->IsLeftTriggerTriggered()) {
                     ExecuteLockOnBarrage(fighterWorldPos, playerRailRight, playerRailUp);
                 }
             } else {
                 // ── 通常モード ──
-                // Qキーでロックオンモードへ切り替え（クールタイム中でない時のみ）
-                if (input_->IsKeyTriggered(DIK_Q) && lockOnCooldownTimer_ <= 0.0f) {
+                // QキーまたはLTでロックオンモードへ切り替え（クールタイム中でない時のみ）
+                if ((input_->IsKeyTriggered(DIK_Q) || input_->IsLeftTriggerTriggered()) && lockOnCooldownTimer_ <= 0.0f) {
                     isLockOnMode_ = true;
                     isLockOnDragging_ = false;
                     lockOnTimer_ = 0.0f;
@@ -4997,8 +5127,8 @@ void GamePlayScene::Update() {
                         hasBossLockOnNodes_ = true;
                     }
                     PlaySE(jumpSE_, false, 0.9f);
-                } else if (input_->IsMouseTriggered(0)) {
-                    // 通常時は左クリックで即座に弾を発射
+                } else if (input_->IsMouseTriggered(0) || input_->IsRightTriggerTriggered()) {
+                    // 通常時は左クリックまたはRTで即座に弾を発射
                     fireNormalShots();
                 }
             }
@@ -5257,21 +5387,10 @@ void GamePlayScene::Update() {
                 Vector3 legTip = Add(legRoot, Scale(legDir, legLen));
                 Vector3 legMid = Scale(Add(legRoot, legTip), 0.5f);
 
-                particleManager_->EmitColoredSmoke(
-                    legRoot, 1,
-                    { 0.66f, 0.12f, 0.94f }, { 0.20f, 0.03f, 0.32f },
-                    2.0f, 0.85f, 2.0f, 0.40f, 4.5f, vel
-                );
-                particleManager_->EmitColoredSmoke(
-                    legMid, 2,
-                    { 0.70f, 0.14f, 0.98f }, { 0.22f, 0.04f, 0.34f },
-                    2.5f, 0.90f, 2.5f, 0.42f, 5.0f, vel
-                );
-                particleManager_->EmitColoredSmoke(
-                    legTip, 2,
-                    { 0.74f, 0.18f, 1.0f }, { 0.22f, 0.04f, 0.34f },
-                    2.5f, 0.85f, 2.5f, 0.42f, 4.5f, vel
-                );
+                // 腕の根元〜先端を覆うように3点からシェーダー流体オーラを発生（軽量＆高視認性）
+                particleManager_->EmitEvilAura(legRoot, 1, 1.45f, 3.8f, vel);
+                particleManager_->EmitEvilAura(legMid,  2, 1.70f, 4.6f, vel);
+                particleManager_->EmitEvilAura(legTip,  1, 1.50f, 4.0f, vel);
             };
 
             if (bossActionTimer_ <= 5.0f) {
@@ -5291,9 +5410,9 @@ void GamePlayScene::Update() {
                 }
                 isBossAttackTargetLocked_ = false;
 
-                // ★★★ 紫の煙を腕だけに纏わせる ★★★
+                // ★★★ 邪悪な流体オーラを腕だけに纏わせる ★★★
                 static int meleeChargeSmokeCounter = 0;
-                if ((++meleeChargeSmokeCounter % 2) == 0) {
+                if ((++meleeChargeSmokeCounter % 4) == 0) {
                     Vector3 meleeBossDir = GetRailDirection(fighterWorldZ_ + bossZOffset_);
                     Vector3 meleeBossVel = Scale(meleeBossDir, boostForwardSpeed_ * 0.95f);
                     emitPurpleArmSmoke(meleeBossVel);
@@ -5334,21 +5453,19 @@ void GamePlayScene::Update() {
                 Vector3 bossRailRight = Normalize(Vector3{ bossRailDir.z, 0.0f, -bossRailDir.x });
                 Vector3 bossRailUp = Cross(bossRailDir, bossRailRight);
 
+                const int areaIdx = std::clamp(bossAttackTargetArea_, 0, kBossAreaCount - 1);
+                const float areaUvX = kBossAreaUvX[areaIdx];
+                const float areaWorldX = kBossAreaWorldX[areaIdx];
+
                 if (strikeElapsed <= 0.05f) {
                     // ① 先行フェーズ [0.00s 〜 0.05s]（ポストプロセスのみ）
                     activePostProcess_ = kVignette;
-                    // 雷のX座標をUV座標にマッピング (-30➔0.16, 0➔0.5, 30➔0.84)
-                    float targetUvX = 0.5f;
-                    if (bossAttackTargetArea_ == 0) targetUvX = 0.16f;
-                    else if (bossAttackTargetArea_ == 2) targetUvX = 0.84f;
-                    vignetteParamData_->scale = targetUvX;
+                    vignetteParamData_->scale = areaUvX;
                     vignetteParamData_->power = 10.0f + 0.15f; // ごく僅かな明かり
 
                 } else if (strikeElapsed <= 0.10f) {
                     // ② 叩きつけ瞬間 [0.05s 〜 0.10s]
-                    float targetX = 0.0f;
-                    if (bossAttackTargetArea_ == 0) targetX = -30.0f;
-                    else if (bossAttackTargetArea_ == 2) targetX = 30.0f;
+                    float targetX = areaWorldX;
 
                     Vector3 impactPos = Add(targetRailPos, Add(Scale(targetRailRight, targetX), Scale(targetRailUp, targetRelY)));
 
@@ -5371,12 +5488,8 @@ void GamePlayScene::Update() {
                         PlaySE(jumpSE_, false, 1.7f);
 
                         // ダメージ判定
-                        // レール横方向（右方向ベクトル）の内積などからプレイヤーの左右エリアを判定
-                        // 簡略化のため、プレイヤーの相対X (fighterModel_->transform.translate.x) を使用する
                         float playerRelX = fighterModel_ ? fighterModel_->transform.translate.x : 0.0f;
-                        int playerArea = 1;
-                        if (playerRelX < -15.0f) playerArea = 0;
-                        else if (playerRelX > 15.0f) playerArea = 2;
+                        int playerArea = (playerRelX < -15.0f) ? 0 : ((playerRelX > 15.0f) ? 2 : 1);
                         if (playerArea == bossAttackTargetArea_) {
                             playerHP_ -= 25.0f;
                             if (playerHP_ < 0.0f) playerHP_ = 0.0f;
@@ -5387,10 +5500,7 @@ void GamePlayScene::Update() {
 
                     // 全画面フラッシュバースト（最大露出）
                     activePostProcess_ = kVignette;
-                    float targetUvX = 0.5f;
-                    if (bossAttackTargetArea_ == 0) targetUvX = 0.16f;
-                    else if (bossAttackTargetArea_ == 2) targetUvX = 0.84f;
-                    vignetteParamData_->scale = targetUvX;
+                    vignetteParamData_->scale = areaUvX;
                     vignetteParamData_->power = 11.0f; // 10.0 + 1.0 (最大フラッシュ)
 
                 } else {
@@ -5407,25 +5517,19 @@ void GamePlayScene::Update() {
                         vignetteParamData_->power = 0.8f;
                     } else {
                         activePostProcess_ = kVignette;
-                        float targetUvX = 0.5f;
-                        if (bossAttackTargetArea_ == 0) targetUvX = 0.16f;
-                        else if (bossAttackTargetArea_ == 2) targetUvX = 0.84f;
-                        vignetteParamData_->scale = targetUvX;
+                        vignetteParamData_->scale = areaUvX;
                         vignetteParamData_->power = 10.0f + flashIntensity;
 
                         // 残光中のバチバチスパーク
                         if (flicker > 0.7f) {
-                            float targetX = 0.0f;
-                            if (bossAttackTargetArea_ == 0) targetX = -30.0f;
-                            else if (bossAttackTargetArea_ == 2) targetX = 30.0f;
-                            Vector3 impactPos = Add(targetRailPos, Add(Scale(targetRailRight, targetX), Scale(targetRailUp, targetRelY)));
+                            Vector3 impactPos = Add(targetRailPos, Add(Scale(targetRailRight, areaWorldX), Scale(targetRailUp, targetRelY)));
                             particleManager_->EmitLightning(impactPos, 8.0f, 1, lightningColor);
                         }
                     }
                 }
 
                 float t = (bossActionTimer_ - 5.3f) / 1.5f;
-                bossZOffset_ = std::lerp(65.0f, 169.0f, t);
+                bossZOffset_ = std::lerp(kBossApproachZOffset, kBossBaseZOffset, t);
                 isBossAttackTargetLocked_ = true;
             } else {
                 // 戻りフェーズ中、または攻撃が終わったら徐々に全画面雷撃フラッシュエフェクトをフェードアウトさせる
@@ -5801,10 +5905,6 @@ void GamePlayScene::Update() {
         // 胴体の「スケールなし」の足基準行列
         Matrix4x4 bossWorldNoScale = Multiply(R_final, MakeTranslateMatrix(bossLegsPos));
 
-        // 4組の左右対称な足ペアパラメータを配列化してアクセス
-        Vector3 legPairPos[4] = { bossLegPairPos0_, bossLegPairPos1_, bossLegPairPos2_, bossLegPairPos3_ };
-        float legPairRotY[4] = { bossLegPairRotY0_, bossLegPairRotY1_, bossLegPairRotY2_, bossLegPairRotY3_ };
-
         // プレイヤーの現在のレール位置と軸方向を取得（足の攻撃ターゲット計算用）
         Vector3 playerRailPos = GetRailPosition(fighterWorldZ_);
         Vector3 playerRailDir = GetRailDirection(fighterWorldZ_);
@@ -5860,202 +5960,97 @@ void GamePlayScene::Update() {
 
             // 蜘蛛胴体メッシュ(big+Spider.obj)のローカル座標系では +X が頭(前)、-X が腹(後)、+Z が右、-Z が左
             // そのため左足(i < 4)と右足(i >= 4)の真の左右対称は Z 座標の反転(-Z / +Z)と Y 回転の (180度 - baseRotY) になる
-            Vector3 finalOffset = legPairPos[pairIdx];
-            float baseRotY = legPairRotY[pairIdx];
+            Vector3 finalOffset = bossLegPairs_[pairIdx].pos;
+            float baseRotY = bossLegPairs_[pairIdx].rotY;
             if (baseRotY < 0.0f) {
                 baseRotY += 360.0f; // [-180, 180] を [0, 360] に正規化して左右対称(180 - baseRotY)を正確に保つ
             }
 
-            Vector3 legRotate{};
-            if (i < 4) {
-                // 左足 (i = 0:第1前脚, 1:第2中前脚, 2:第3中後脚, 3:第4後脚)
+            const bool isLeftLeg = (i < 4);
+            if (isLeftLeg) {
                 finalOffset.z = -finalOffset.z; // 左側 (-Z)
-                
-                // 通常の回転姿勢（+liftAngleRad で左足も膝・足先が上方向 +Y に持ち上がる）
-                float normalRotY = (180.0f - baseRotY) * static_cast<float>(M_PI) / 180.0f + swing;
-                float normalPitch = -0.06f + liftAngleRad;
-                
-                float currentRotY = normalRotY;
-                float currentPitch = normalPitch;
-                
-                // 攻撃中の左前足(i==1)の軌道を補間
-                if (i == 1 && attackLegIdx == 1 && bossActionState_ == BossActionState::kLegAttack) {
-                    float targetX = 0.0f;
-                    if (bossAttackTargetArea_ == 0) targetX = -30.0f;
-                    else if (bossAttackTargetArea_ == 2) targetX = 30.0f;
-                    Vector3 targetWorldPos = Add(playerRailPos, Scale(playerRailRight, targetX));
-                    targetWorldPos.y = fighterWorldPos.y;
-
-                    Vector3 diff = Subtract(targetWorldPos, bossPos);
-                    Vector3 playerLocal = {
-                        diff.x * R_final.m[0][0] + diff.y * R_final.m[0][1] + diff.z * R_final.m[0][2],
-                        diff.x * R_final.m[1][0] + diff.y * R_final.m[1][1] + diff.z * R_final.m[1][2],
-                        diff.x * R_final.m[2][0] + diff.y * R_final.m[2][1] + diff.z * R_final.m[2][2]
-                    };
-                    
-                    Vector3 scaledJointLocal = Scale(finalOffset, bossScale_);
-                    Vector3 dirLocal = Subtract(playerLocal, scaledJointLocal);
-                    
-                    float len = std::sqrt(dirLocal.x * dirLocal.x + dirLocal.y * dirLocal.y + dirLocal.z * dirLocal.z);
-                    if (len > 0.01f) {
-                        // 足モデル(先端 -Z)が dirLocal 方向を向く正確なヨー角
-                        float targetRotY = std::atan2(dirLocal.x, -dirLocal.z);
-                        float upPitch = 1.25f; // 天高く振りかぶる角度
-                        float horizDist = std::sqrt(dirLocal.x * dirLocal.x + dirLocal.z * dirLocal.z);
-                        float strikePitch = -0.15f;
-                        if (horizDist > 0.01f) {
-                            strikePitch = std::clamp(std::atan2(dirLocal.y, horizDist), -1.1f, 0.2f);
-                        }
-                        
-                        float diffRotY = targetRotY - normalRotY;
-                        while (diffRotY > static_cast<float>(M_PI)) diffRotY -= 2.0f * static_cast<float>(M_PI);
-                        while (diffRotY < -static_cast<float>(M_PI)) diffRotY += 2.0f * static_cast<float>(M_PI);
-
-                        if (bossActionTimer_ <= 5.0f) {
-                            float t = bossActionTimer_ / 5.0f;
-                            currentRotY = normalRotY + diffRotY * t;
-                            currentPitch = std::lerp(normalPitch, upPitch, t);
-                        } else if (bossActionTimer_ <= 5.3f) {
-                            float t = (bossActionTimer_ - 5.0f) / 0.3f;
-                            currentRotY = targetRotY;
-                            currentPitch = std::lerp(upPitch, strikePitch, t);
-                        } else if (bossActionTimer_ <= 6.8f) {
-                            float t = (bossActionTimer_ - 5.3f) / 1.5f;
-                            currentRotY = targetRotY - diffRotY * t;
-                            currentPitch = std::lerp(strikePitch, normalPitch, t);
-                        }
-                    }
-                }
-
-                // 登場カメラ完了後の前脚振りかぶり〜叩きつけ〜咆哮モーション (12.60s ～ 15.20s)
-                if (bossAppearanceTimer_ > 0.0f) {
-                    float t_appearance = kBossIntroTotalDuration - bossAppearanceTimer_;
-                    if (t_appearance >= 12.60f && t_appearance < 13.65f) {
-                        float prepT = std::clamp((t_appearance - 12.60f) / 1.05f, 0.0f, 1.0f);
-                        float prepEase = std::sin(prepT * static_cast<float>(M_PI) * 0.5f);
-                        if (i == 0) { // 左側・最前の前脚1本：高く振りかぶる
-                            currentPitch = std::lerp(normalPitch, 1.25f, prepEase);
-                        } else {
-                            currentPitch = std::lerp(normalPitch, -0.25f, prepEase);
-                        }
-                    } else if (t_appearance >= 13.65f && t_appearance < 13.85f) {
-                        float slamT = std::clamp((t_appearance - 13.65f) / 0.20f, 0.0f, 1.0f);
-                        if (i == 0) { // 地面へ一気に叩きつけ
-                            currentPitch = std::lerp(1.25f, -0.35f, slamT * slamT);
-                        } else {
-                            currentPitch = -0.25f;
-                        }
-                    } else if (t_appearance >= 13.85f && t_appearance < 15.20f) {
-                        float roarProgress = std::clamp((t_appearance - 13.85f) / 1.35f, 0.0f, 1.0f);
-                        float returnEase = std::clamp((roarProgress - 0.55f) / 0.45f, 0.0f, 1.0f);
-                        if (i == 0) { // 地面を強く掴んで支えつつ徐々に戻る
-                            currentPitch = std::lerp(-0.35f, normalPitch, returnEase);
-                            currentRotY += std::sin(t_appearance * 60.0f) * 0.03f * (1.0f - returnEase);
-                        } else {
-                            currentPitch = std::lerp(-0.25f, normalPitch, returnEase);
-                        }
-                    }
-                }
-                
-                legRotate = { 
-                    currentPitch, 
-                    currentRotY, 
-                    0.0f 
-                };
-            } else {
-                // 右足 (i = 4:第1前脚, 5:第2中前脚, 6:第3中後脚, 7:第4後脚)
-                // 通常の回転姿勢（+liftAngleRad で右足も膝・足先が上方向 +Y に持ち上がる）
-                float normalRotY = baseRotY * static_cast<float>(M_PI) / 180.0f - swing;
-                float normalPitch = -0.06f + liftAngleRad;
-                
-                float currentRotY = normalRotY;
-                float currentPitch = normalPitch;
-                
-                // 攻撃中の右前足(i==5)の軌道を補間
-                if (i == 5 && attackLegIdx == 5 && bossActionState_ == BossActionState::kLegAttack) {
-                    float targetX = 0.0f;
-                    if (bossAttackTargetArea_ == 0) targetX = -30.0f;
-                    else if (bossAttackTargetArea_ == 2) targetX = 30.0f;
-                    Vector3 targetWorldPos = Add(playerRailPos, Scale(playerRailRight, targetX));
-                    targetWorldPos.y = fighterWorldPos.y;
-
-                    Vector3 diff = Subtract(targetWorldPos, bossPos);
-                    Vector3 playerLocal = {
-                        diff.x * R_final.m[0][0] + diff.y * R_final.m[0][1] + diff.z * R_final.m[0][2],
-                        diff.x * R_final.m[1][0] + diff.y * R_final.m[1][1] + diff.z * R_final.m[1][2],
-                        diff.x * R_final.m[2][0] + diff.y * R_final.m[2][1] + diff.z * R_final.m[2][2]
-                    };
-                    
-                    Vector3 scaledJointLocal = Scale(finalOffset, bossScale_);
-                    Vector3 dirLocal = Subtract(playerLocal, scaledJointLocal);
-                    
-                    float len = std::sqrt(dirLocal.x * dirLocal.x + dirLocal.y * dirLocal.y + dirLocal.z * dirLocal.z);
-                    if (len > 0.01f) {
-                        // 足モデル(先端 -Z)が dirLocal 方向を向く正確なヨー角
-                        float targetRotY = std::atan2(dirLocal.x, -dirLocal.z);
-                        float upPitch = 1.25f; // 天高く振りかぶる角度
-                        float horizDist = std::sqrt(dirLocal.x * dirLocal.x + dirLocal.z * dirLocal.z);
-                        float strikePitch = -0.15f;
-                        if (horizDist > 0.01f) {
-                            strikePitch = std::clamp(std::atan2(dirLocal.y, horizDist), -1.1f, 0.2f);
-                        }
-                        
-                        float diffRotY = targetRotY - normalRotY;
-                        while (diffRotY > static_cast<float>(M_PI)) diffRotY -= 2.0f * static_cast<float>(M_PI);
-                        while (diffRotY < -static_cast<float>(M_PI)) diffRotY += 2.0f * static_cast<float>(M_PI);
-
-                        if (bossActionTimer_ <= 5.0f) {
-                            float t = bossActionTimer_ / 5.0f;
-                            currentRotY = normalRotY + diffRotY * t;
-                            currentPitch = std::lerp(normalPitch, upPitch, t);
-                        } else if (bossActionTimer_ <= 5.3f) {
-                            float t = (bossActionTimer_ - 5.0f) / 0.3f;
-                            currentRotY = targetRotY;
-                            currentPitch = std::lerp(upPitch, strikePitch, t);
-                        } else if (bossActionTimer_ <= 6.8f) {
-                            float t = (bossActionTimer_ - 5.3f) / 1.5f;
-                            currentRotY = targetRotY - diffRotY * t;
-                            currentPitch = std::lerp(strikePitch, normalPitch, t);
-                        }
-                    }
-                }
-
-                // 登場カメラ完了後の前脚振りかぶり〜叩きつけ〜咆哮モーション (12.60s ～ 15.20s)
-                if (bossAppearanceTimer_ > 0.0f) {
-                    float t_appearance = kBossIntroTotalDuration - bossAppearanceTimer_;
-                    if (t_appearance >= 12.60f && t_appearance < 13.65f) {
-                        float prepT = std::clamp((t_appearance - 12.60f) / 1.05f, 0.0f, 1.0f);
-                        float prepEase = std::sin(prepT * static_cast<float>(M_PI) * 0.5f);
-                        if (i == 4) { // 右側・最前の前脚1本：高く振りかぶる
-                            currentPitch = std::lerp(normalPitch, 1.25f, prepEase);
-                        } else {
-                            currentPitch = std::lerp(normalPitch, -0.25f, prepEase);
-                        }
-                    } else if (t_appearance >= 13.65f && t_appearance < 13.85f) {
-                        float slamT = std::clamp((t_appearance - 13.65f) / 0.20f, 0.0f, 1.0f);
-                        if (i == 4) { // 地面へ一気に叩きつけ
-                            currentPitch = std::lerp(1.25f, -0.35f, slamT * slamT);
-                        } else {
-                            currentPitch = -0.25f;
-                        }
-                    } else if (t_appearance >= 13.85f && t_appearance < 15.20f) {
-                        float roarProgress = std::clamp((t_appearance - 13.85f) / 1.35f, 0.0f, 1.0f);
-                        float returnEase = std::clamp((roarProgress - 0.55f) / 0.45f, 0.0f, 1.0f);
-                        if (i == 4) { // 地面を強く掴んで支えつつ徐々に戻る
-                            currentPitch = std::lerp(-0.35f, normalPitch, returnEase);
-                            currentRotY += std::sin(t_appearance * 60.0f) * 0.03f * (1.0f - returnEase);
-                        } else {
-                            currentPitch = std::lerp(-0.25f, normalPitch, returnEase);
-                        }
-                    }
-                }
-                
-                legRotate = { 
-                    currentPitch, 
-                    currentRotY, 
-                    0.0f 
-                };
             }
+
+            // 左右対称な通常の回転姿勢（+liftAngleRad で膝・足先が上方向 +Y に持ち上がる）
+            const float normalRotY = isLeftLeg
+                ? ((180.0f - baseRotY) * static_cast<float>(M_PI) / 180.0f + swing)
+                : (baseRotY * static_cast<float>(M_PI) / 180.0f - swing);
+            const float normalPitch = -0.06f + liftAngleRad;
+            float currentRotY = normalRotY;
+            float currentPitch = normalPitch;
+
+            // 攻撃中の前足(左: i==1, 右: i==5)の軌道を共通ロジックで補間
+            const int sideAttackLegIdx = isLeftLeg ? 1 : 5;
+            if (i == sideAttackLegIdx && attackLegIdx == sideAttackLegIdx && bossActionState_ == BossActionState::kLegAttack) {
+                const int areaIdx = std::clamp(bossAttackTargetArea_, 0, kBossAreaCount - 1);
+                const float targetX = kBossAreaWorldX[areaIdx];
+                Vector3 targetWorldPos = Add(playerRailPos, Scale(playerRailRight, targetX));
+                targetWorldPos.y = fighterWorldPos.y;
+
+                Vector3 diff = Subtract(targetWorldPos, bossPos);
+                Vector3 playerLocal = {
+                    diff.x * R_final.m[0][0] + diff.y * R_final.m[0][1] + diff.z * R_final.m[0][2],
+                    diff.x * R_final.m[1][0] + diff.y * R_final.m[1][1] + diff.z * R_final.m[1][2],
+                    diff.x * R_final.m[2][0] + diff.y * R_final.m[2][1] + diff.z * R_final.m[2][2]
+                };
+
+                Vector3 scaledJointLocal = Scale(finalOffset, bossScale_);
+                Vector3 dirLocal = Subtract(playerLocal, scaledJointLocal);
+
+                float len = std::sqrt(dirLocal.x * dirLocal.x + dirLocal.y * dirLocal.y + dirLocal.z * dirLocal.z);
+                if (len > 0.01f) {
+                    float targetRotY = std::atan2(dirLocal.x, -dirLocal.z);
+                    constexpr float kUpPitch = 1.25f;
+                    float horizDist = std::sqrt(dirLocal.x * dirLocal.x + dirLocal.z * dirLocal.z);
+                    float strikePitch = -0.15f;
+                    if (horizDist > 0.01f) {
+                        strikePitch = std::clamp(std::atan2(dirLocal.y, horizDist), -1.1f, 0.2f);
+                    }
+
+                    float diffRotY = targetRotY - normalRotY;
+                    while (diffRotY > static_cast<float>(M_PI)) diffRotY -= 2.0f * static_cast<float>(M_PI);
+                    while (diffRotY < -static_cast<float>(M_PI)) diffRotY += 2.0f * static_cast<float>(M_PI);
+
+                    if (bossActionTimer_ <= 5.0f) {
+                        float t = bossActionTimer_ / 5.0f;
+                        currentRotY = normalRotY + diffRotY * t;
+                        currentPitch = std::lerp(normalPitch, kUpPitch, t);
+                    } else if (bossActionTimer_ <= 5.3f) {
+                        float t = (bossActionTimer_ - 5.0f) / 0.3f;
+                        currentRotY = targetRotY;
+                        currentPitch = std::lerp(kUpPitch, strikePitch, t);
+                    } else if (bossActionTimer_ <= 6.8f) {
+                        float t = (bossActionTimer_ - 5.3f) / 1.5f;
+                        currentRotY = targetRotY - diffRotY * t;
+                        currentPitch = std::lerp(strikePitch, normalPitch, t);
+                    }
+                }
+            }
+
+            // 登場カメラ完了後の前脚振りかぶり〜叩きつけ〜咆哮モーション (12.60s ～ 15.20s)
+            if (bossAppearanceTimer_ > 0.0f) {
+                const bool isFrontLeadLeg = (i == (isLeftLeg ? 0 : 4));
+                float t_appearance = kBossIntroTotalDuration - bossAppearanceTimer_;
+                if (t_appearance >= 12.60f && t_appearance < 13.65f) {
+                    float prepT = std::clamp((t_appearance - 12.60f) / 1.05f, 0.0f, 1.0f);
+                    float prepEase = std::sin(prepT * static_cast<float>(M_PI) * 0.5f);
+                    currentPitch = std::lerp(normalPitch, isFrontLeadLeg ? 1.25f : -0.25f, prepEase);
+                } else if (t_appearance >= 13.65f && t_appearance < 13.85f) {
+                    float slamT = std::clamp((t_appearance - 13.65f) / 0.20f, 0.0f, 1.0f);
+                    currentPitch = isFrontLeadLeg ? std::lerp(1.25f, -0.35f, slamT * slamT) : -0.25f;
+                } else if (t_appearance >= 13.85f && t_appearance < 15.20f) {
+                    float roarProgress = std::clamp((t_appearance - 13.85f) / 1.35f, 0.0f, 1.0f);
+                    float returnEase = std::clamp((roarProgress - 0.55f) / 0.45f, 0.0f, 1.0f);
+                    if (isFrontLeadLeg) {
+                        currentPitch = std::lerp(-0.35f, normalPitch, returnEase);
+                        currentRotY += std::sin(t_appearance * 60.0f) * 0.03f * (1.0f - returnEase);
+                    } else {
+                        currentPitch = std::lerp(-0.25f, normalPitch, returnEase);
+                    }
+                }
+            }
+
+            Vector3 legRotate = { currentPitch, currentRotY, 0.0f };
 
             // 足モデル自体のスケール（独立した足専用スケールを適用）
             Vector3 legScale = { bossLegScale_, bossLegScale_, bossLegScale_ };
@@ -6686,6 +6681,9 @@ void GamePlayScene::Update() {
 
             // カメラ/自機周辺の最も近い街灯16灯をピックアップしてポイントライトに設定
             if (!streetLamps_.empty()) {
+                /// <summary>
+                /// 街灯インデックスと自機からの距離2乗を保持するソート用構造体。
+                /// </summary>
                 struct LampDist {
                     int idx;
                     float distSq;
@@ -7550,7 +7548,7 @@ void GamePlayScene::Update() {
         Matrix4x4 billboard = camera_->GetBillboardMatrix();
 
         for (int i = 0; i < kMaxWebBullets; ++i) {
-            if (bossWebBullets_[i].isAlive) {
+            if (!isBossDefeatedSequence_ && i < static_cast<int>(bossWebBullets_.size()) && bossWebBullets_[i].isAlive) {
                 Vector3 scale = { bossWebBullets_[i].radius, bossWebBullets_[i].radius, 1.0f };
                 Matrix4x4 world = Multiply(MakeScaleMatrix(scale), billboard);
                 world.m[3][0] = bossWebBullets_[i].position.x;
@@ -7650,43 +7648,6 @@ void GamePlayScene::Draw() {
 
     // --- 1. RenderTextureへの描画開始 ---
     postProcess_->PreDraw();
-
-    // スカイボックスの描画 (dds天球を完全に非表示にする)
-    /*
-    if (skybox_ && showSkybox_) {
-        ID3D12DescriptorHeap* heaps[] = { TextureManager::GetInstance()->GetSrvHeap() };
-        commandList->SetDescriptorHeaps(1, heaps);
-
-        if (graphicsPipeline_ && graphicsPipeline_->GetSkyboxPipelineState()) {
-            commandList->SetPipelineState(graphicsPipeline_->GetSkyboxPipelineState());
-            commandList->SetGraphicsRootSignature(graphicsPipeline_->GetRootSignature());
-
-            // カメラのビュー行列を取得し、平行移動成分をゼロにする
-            Matrix4x4 viewMatrix = camera_->GetViewMatrix();
-            viewMatrix.m[3][0] = 0.0f;
-            viewMatrix.m[3][1] = 0.0f;
-            viewMatrix.m[3][2] = 0.0f;
-
-            // 進行感を出すために、時間経過でゆっくりY軸周りに自動回転させる
-            float rotationAngle = randomEffectTime_ * 0.03f;
-            Matrix4x4 rotateY = MakeRotateYMatrix(rotationAngle);
-            Matrix4x4 skyboxViewMatrix = Multiply(rotateY, viewMatrix);
-
-            Matrix4x4 projectionMatrix = camera_->GetProjectionMatrix();
-            Matrix4x4 wvpMatrix = Multiply(skyboxViewMatrix, projectionMatrix);
-
-            int index = std::clamp(skyboxType_, 0, static_cast<int>(kNumSkyboxTextures) - 1);
-            std::string skyboxTexName = kSkyboxTextures[index];
-            // 安全対策: 指定されたテクスチャがキューブマップでない場合は、有効なキューブマップにフォールバックする
-            if (!TextureManager::GetInstance()->GetMetaData(skyboxTexName).IsCubemap()) {
-                skyboxTexName = "rostock_laage_airport_4k.dds";
-            }
-            D3D12_GPU_DESCRIPTOR_HANDLE skyboxSrvHandle = TextureManager::GetInstance()->GetSrvHandleGPU(skyboxTexName);
-
-            skybox_->Draw(commandList, wvpMatrix, skyboxSrvHandle);
-        }
-    }
-    */
 
     // 1. キャラクターモデルの描画 (playerModel_)
     if (showSimpleSkin_ && playerModel_) {
@@ -8162,7 +8123,7 @@ void GamePlayScene::Draw() {
         }
 
         // 蜘蛛の巣弾（3Dビルボード）の描画
-        if (currentPhase_ == GamePhase::kBossFight && graphicsPipeline_ && graphicsPipeline_->GetRootSignature()) {
+        if (currentPhase_ == GamePhase::kBossFight && !isBossDefeatedSequence_ && graphicsPipeline_ && graphicsPipeline_->GetRootSignature()) {
             commandList->SetGraphicsRootSignature(graphicsPipeline_->GetRootSignature());
             commandList->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
             if (graphicsPipeline_->GetPipelineState(kBlendModeNormal)) {
@@ -8236,6 +8197,18 @@ void GamePlayScene::Draw() {
             if (graphicsPipeline_->GetSmokeParticlePipelineState()) {
                 commandList->SetPipelineState(graphicsPipeline_->GetSmokeParticlePipelineState());
                 particleManager_->DrawSmoke(commandList, particleModel_.get(), textureSrvHandleGPU_);
+
+                // ── ボス近接攻撃の邪悪な流体オーラ（FBM＋ドメインワーピング：2パス描画） ──
+                // パス1: 通常アルファブレンド（漆黒コア → 濃紫 → 鮮烈マゼンタ縁）
+                if (graphicsPipeline_->GetEvilAuraPipelineState()) {
+                    commandList->SetPipelineState(graphicsPipeline_->GetEvilAuraPipelineState());
+                    particleManager_->DrawEvilAura(commandList, particleModel_.get(), evilAuraSrvHandleGPU_);
+                }
+                // パス2: 加算合成（外周ネオンマゼンタ・ピンク発光＆うねる筋のブースト）
+                if (graphicsPipeline_->GetEvilAuraGlowPipelineState()) {
+                    commandList->SetPipelineState(graphicsPipeline_->GetEvilAuraGlowPipelineState());
+                    particleManager_->DrawEvilAura(commandList, particleModel_.get(), evilAuraSrvHandleGPU_);
+                }
             }
 
             // 2. 加算合成の炎・火花・衝撃波パーティクルを描画
@@ -8279,7 +8252,7 @@ void GamePlayScene::Draw() {
             }
 
             // 画面蜘蛛の巣の描画（2D）
-            if (screenWebTimer_ > 0.0f && !isTitleMode_ && graphicsPipeline_->GetPipelineState(kBlendModeNormal)) {
+            if (screenWebTimer_ > 0.0f && !isTitleMode_ && !isBossDefeatedSequence_ && graphicsPipeline_->GetPipelineState(kBlendModeNormal)) {
                 commandList->SetPipelineState(graphicsPipeline_->GetPipelineState(kBlendModeNormal));
                 if (particleModel_) {
                     particleModel_->Draw(commandList, 1, spiderWebSrvHandleGPU_, screenWebSrvHandleGPU_);
@@ -8635,18 +8608,32 @@ void GamePlayScene::Draw() {
                             : Vector4{ 0.75f, 0.78f, 0.85f, 0.55f };
                         if (rightHold > 0.0f) rightBaseCol = { 1.0f, 0.92f, 0.25f, 1.0f };
 
-                        // ── 左側 [A] キーボックス＆文字「A」＆左矢印「<<」＆長押しゲージ ──
+                        // ── 左側 UI（キーボード: [A] キー / コントローラー: 左スティック左倒し）＆左矢印「<<」＆長押しゲージ ──
+                        const bool isCornerPadMode = input_->IsControllerConnected();
                         float lScale = 1.0f + 0.12f * leftHold + (isLeftCorrect ? 0.05f * pulse : 0.0f);
-                        drawCornerCentered(cornerUiSprites_[9].get(),  leftX, uiY, 96.0f * lScale, 96.0f * lScale, 0.0f, { 0.04f, 0.07f, 0.12f, 0.84f });
-                        drawCornerCentered(cornerUiSprites_[10].get(), leftX, uiY + 46.0f * lScale, 96.0f * lScale, 4.5f, 0.0f, leftBaseCol);
-                        drawCornerCentered(cornerUiSprites_[11].get(), leftX, uiY - 46.0f * lScale, 96.0f * lScale, 4.5f, 0.0f, leftBaseCol);
-                        drawCornerCentered(cornerUiSprites_[12].get(), leftX - 46.0f * lScale, uiY, 4.5f, 96.0f * lScale, 0.0f, leftBaseCol);
-                        drawCornerCentered(cornerUiSprites_[13].get(), leftX + 46.0f * lScale, uiY, 4.5f, 96.0f * lScale, 0.0f, leftBaseCol);
+                        if (isCornerPadMode) {
+                            float demoPhaseL = std::fmod(cornerTimer_ * 1.45f, 1.0f);
+                            float demoTiltL = (demoPhaseL < 0.65f)
+                                ? std::sin((demoPhaseL / 0.65f) * static_cast<float>(M_PI) * 0.5f)
+                                : (1.0f - (demoPhaseL - 0.65f) / 0.35f);
+                            float tiltL = (leftHold > 0.0f) ? 1.0f : demoTiltL;
+                            float stickOffX = -20.0f * lScale * tiltL;
+                            float stickRotZ =  0.16f * tiltL;
 
-                        // 文字「A」(左斜め線・右斜め線・中央横線)
-                        drawCornerCentered(cornerUiSprites_[14].get(), leftX - 10.0f * lScale, uiY + 2.0f, 8.0f * lScale, 48.0f * lScale,  0.24f, leftBaseCol);
-                        drawCornerCentered(cornerUiSprites_[15].get(), leftX + 10.0f * lScale, uiY + 2.0f, 8.0f * lScale, 48.0f * lScale, -0.24f, leftBaseCol);
-                        drawCornerCentered(cornerUiSprites_[16].get(), leftX, uiY - 5.0f * lScale, 24.0f * lScale, 7.5f * lScale, 0.0f, leftBaseCol);
+                            drawCornerCentered(cornerPadStickBase_[0].get(), leftX, uiY, 102.0f * lScale, 102.0f * lScale, 0.0f, leftBaseCol);
+                            drawCornerCentered(cornerPadStickCap_[0].get(),  leftX + stickOffX, uiY, 76.0f * lScale, 76.0f * lScale, stickRotZ, leftBaseCol);
+                        } else {
+                            drawCornerCentered(cornerUiSprites_[9].get(),  leftX, uiY, 96.0f * lScale, 96.0f * lScale, 0.0f, { 0.04f, 0.07f, 0.12f, 0.84f });
+                            drawCornerCentered(cornerUiSprites_[10].get(), leftX, uiY + 46.0f * lScale, 96.0f * lScale, 4.5f, 0.0f, leftBaseCol);
+                            drawCornerCentered(cornerUiSprites_[11].get(), leftX, uiY - 46.0f * lScale, 96.0f * lScale, 4.5f, 0.0f, leftBaseCol);
+                            drawCornerCentered(cornerUiSprites_[12].get(), leftX - 46.0f * lScale, uiY, 4.5f, 96.0f * lScale, 0.0f, leftBaseCol);
+                            drawCornerCentered(cornerUiSprites_[13].get(), leftX + 46.0f * lScale, uiY, 4.5f, 96.0f * lScale, 0.0f, leftBaseCol);
+
+                            // 文字「A」(左斜め線・右斜め線・中央横線)
+                            drawCornerCentered(cornerUiSprites_[14].get(), leftX - 10.0f * lScale, uiY + 2.0f, 8.0f * lScale, 48.0f * lScale,  0.24f, leftBaseCol);
+                            drawCornerCentered(cornerUiSprites_[15].get(), leftX + 10.0f * lScale, uiY + 2.0f, 8.0f * lScale, 48.0f * lScale, -0.24f, leftBaseCol);
+                            drawCornerCentered(cornerUiSprites_[16].get(), leftX, uiY - 5.0f * lScale, 24.0f * lScale, 7.5f * lScale, 0.0f, leftBaseCol);
+                        }
 
                         // 左シェブロン矢印「<<」（敵・ボスが左へ曲がった場合は大きくスライドアニメーション）
                         float lArrowSlide = isLeftCorrect ? (-14.0f * std::fmod(cornerTimer_ * 2.4f, 1.0f)) : 0.0f;
@@ -8664,19 +8651,32 @@ void GamePlayScene::Draw() {
                             drawCornerCentered(cornerUiSprites_[22].get(), leftX - (gaugeW - 4.0f) * 0.5f + fillW * 0.5f, uiY - 72.0f, fillW, gaugeH - 4.0f, 0.0f, { 1.0f, 0.88f, 0.20f, 0.98f });
                         }
 
-                        // ── 右側 [D] キーボックス＆文字「D」＆右矢印「>>」＆長押しゲージ ──
+                        // ── 右側 UI（キーボード: [D] キー / コントローラー: 左スティック右倒し）＆右矢印「>>」＆長押しゲージ ──
                         float rScale = 1.0f + 0.12f * rightHold + (isRightCorrect ? 0.05f * pulse : 0.0f);
-                        drawCornerCentered(cornerUiSprites_[23].get(), rightX, uiY, 96.0f * rScale, 96.0f * rScale, 0.0f, { 0.04f, 0.07f, 0.12f, 0.84f });
-                        drawCornerCentered(cornerUiSprites_[24].get(), rightX, uiY + 46.0f * rScale, 96.0f * rScale, 4.5f, 0.0f, rightBaseCol);
-                        drawCornerCentered(cornerUiSprites_[25].get(), rightX, uiY - 46.0f * rScale, 96.0f * rScale, 4.5f, 0.0f, rightBaseCol);
-                        drawCornerCentered(cornerUiSprites_[26].get(), rightX - 46.0f * rScale, uiY, 4.5f, 96.0f * rScale, 0.0f, rightBaseCol);
-                        drawCornerCentered(cornerUiSprites_[27].get(), rightX + 46.0f * rScale, uiY, 4.5f, 96.0f * rScale, 0.0f, rightBaseCol);
+                        if (isCornerPadMode) {
+                            float demoPhaseR = std::fmod(cornerTimer_ * 1.45f, 1.0f);
+                            float demoTiltR = (demoPhaseR < 0.65f)
+                                ? std::sin((demoPhaseR / 0.65f) * static_cast<float>(M_PI) * 0.5f)
+                                : (1.0f - (demoPhaseR - 0.65f) / 0.35f);
+                            float tiltR = (rightHold > 0.0f) ? 1.0f : demoTiltR;
+                            float stickOffX =  20.0f * rScale * tiltR;
+                            float stickRotZ = -0.16f * tiltR;
 
-                        // 文字「D」(左縦線・上下横線・右縦線)
-                        drawCornerCentered(cornerUiSprites_[28].get(), rightX - 13.0f * rScale, uiY, 8.0f * rScale, 46.0f * rScale, 0.0f, rightBaseCol);
-                        drawCornerCentered(cornerUiSprites_[29].get(), rightX - 1.0f * rScale,  uiY + 19.0f * rScale, 24.0f * rScale, 7.5f * rScale, -0.12f, rightBaseCol);
-                        drawCornerCentered(cornerUiSprites_[30].get(), rightX - 1.0f * rScale,  uiY - 19.0f * rScale, 24.0f * rScale, 7.5f * rScale,  0.12f, rightBaseCol);
-                        drawCornerCentered(cornerUiSprites_[31].get(), rightX + 12.0f * rScale, uiY, 8.0f * rScale, 34.0f * rScale, 0.0f, rightBaseCol);
+                            drawCornerCentered(cornerPadStickBase_[1].get(), rightX, uiY, 102.0f * rScale, 102.0f * rScale, 0.0f, rightBaseCol);
+                            drawCornerCentered(cornerPadStickCap_[1].get(),  rightX + stickOffX, uiY, 76.0f * rScale, 76.0f * rScale, stickRotZ, rightBaseCol);
+                        } else {
+                            drawCornerCentered(cornerUiSprites_[23].get(), rightX, uiY, 96.0f * rScale, 96.0f * rScale, 0.0f, { 0.04f, 0.07f, 0.12f, 0.84f });
+                            drawCornerCentered(cornerUiSprites_[24].get(), rightX, uiY + 46.0f * rScale, 96.0f * rScale, 4.5f, 0.0f, rightBaseCol);
+                            drawCornerCentered(cornerUiSprites_[25].get(), rightX, uiY - 46.0f * rScale, 96.0f * rScale, 4.5f, 0.0f, rightBaseCol);
+                            drawCornerCentered(cornerUiSprites_[26].get(), rightX - 46.0f * rScale, uiY, 4.5f, 96.0f * rScale, 0.0f, rightBaseCol);
+                            drawCornerCentered(cornerUiSprites_[27].get(), rightX + 46.0f * rScale, uiY, 4.5f, 96.0f * rScale, 0.0f, rightBaseCol);
+
+                            // 文字「D」(左縦線・上下横線・右縦線)
+                            drawCornerCentered(cornerUiSprites_[28].get(), rightX - 13.0f * rScale, uiY, 8.0f * rScale, 46.0f * rScale, 0.0f, rightBaseCol);
+                            drawCornerCentered(cornerUiSprites_[29].get(), rightX - 1.0f * rScale,  uiY + 19.0f * rScale, 24.0f * rScale, 7.5f * rScale, -0.12f, rightBaseCol);
+                            drawCornerCentered(cornerUiSprites_[30].get(), rightX - 1.0f * rScale,  uiY - 19.0f * rScale, 24.0f * rScale, 7.5f * rScale,  0.12f, rightBaseCol);
+                            drawCornerCentered(cornerUiSprites_[31].get(), rightX + 12.0f * rScale, uiY, 8.0f * rScale, 34.0f * rScale, 0.0f, rightBaseCol);
+                        }
 
                         // 右シェブロン矢印「>>」
                         float rArrowSlide = isRightCorrect ? (14.0f * std::fmod(cornerTimer_ * 2.4f, 1.0f)) : 0.0f;
@@ -8862,6 +8862,9 @@ void GamePlayScene::Draw() {
                         int totalCombo = static_cast<int>(lockOnTargets_.size());
                         Vector3 comboCol = getComboColor(totalCombo);
 
+                        /// <summary>
+                        /// スクリーン座標変換済みのロックオン対象表示ノード構造体。
+                        /// </summary>
                         struct LockScreenNode {
                             float x;
                             float y;
@@ -9131,8 +9134,10 @@ void GamePlayScene::Draw() {
                         }
                     }
 
-                    // 4. 画面右端のプレイヤー操作ガイドUI（WASD移動・マウス照準・左クリック射撃・Qモード切替・SHIFTブースト）
+                    // 4. 画面右端のプレイヤー操作ガイドUI（キーボード＆マウス / コントローラー接続時は自動でコントローラー表示に切替）
                     if (cornerState_ == CornerTurnState::kNone) {
+                        const bool isPadConnected = input_->IsControllerConnected();
+
                         // 半透明サイバーHUDパネル背景＆外枠
                         drawHudCentered(controlUiPanelBg_.get(), panelX, panelY, panelW, panelH, 0.0f, { 0.02f, 0.05f, 0.10f, 0.68f });
                         Vector4 borderCol = isLockOnMode_
@@ -9149,106 +9154,178 @@ void GamePlayScene::Draw() {
                             drawHudCentered(controlUiDividers_[d].get(), panelX, divY[d], panelW - 22.0f, 1.5f, 0.0f, { 0.35f, 0.78f, 0.95f, 0.30f });
                         }
 
-                        // ── セクション1: WASD 移動（実キー押下連動＋アイドル時デモ押し込み） ──
+                        // ── セクション1: 移動（キーボード: WASD / コントローラー: Lスティック） ──
                         {
                             float secY = 238.0f;
-                            bool pW = input_->IsKeyPressed(DIK_W);
-                            bool pA = input_->IsKeyPressed(DIK_A);
-                            bool pS = input_->IsKeyPressed(DIK_S);
-                            bool pD = input_->IsKeyPressed(DIK_D);
-                            bool anyWasd = pW || pA || pS || pD;
-                            int demoKey = static_cast<int>(std::fmod(controlUiTime_ * 1.8f, 4.0f)); // 0:W, 1:D, 2:S, 3:A
-                            float demoPress = 0.5f + 0.5f * std::sin(controlUiTime_ * 1.8f * 2.0f * static_cast<float>(M_PI) - static_cast<float>(M_PI) * 0.5f);
+                            if (isPadConnected) {
+                                Vector2 ls = input_->GetLeftStick();
+                                float lsMag = std::sqrt(ls.x * ls.x + ls.y * ls.y);
+                                bool isMovingStick = (lsMag > 0.05f);
+                                float idleX = std::cos(controlUiTime_ * 2.2f) * 9.0f;
+                                float idleY = std::sin(controlUiTime_ * 2.2f) * 9.0f;
+                                float sx = isMovingStick ? (ls.x * 11.5f) : idleX;
+                                float sy = isMovingStick ? (ls.y * 11.5f) : idleY;
+                                float arrowPulse = 0.65f + 0.35f * std::sin(controlUiTime_ * 5.0f);
+                                float sc = isMovingStick ? (1.0f - 0.05f * std::clamp(lsMag, 0.0f, 1.0f)) : 1.0f;
+                                Vector4 capCol = isMovingStick
+                                    ? Vector4{ 0.25f, 1.0f, 1.0f, 1.0f }
+                                    : Vector4{ 0.90f, 0.96f, 1.0f, 0.98f };
 
-                            auto drawKeyAnimated = [&](Sprite* sp, float kx, float ky, float kw, float kh, bool pressed, bool isDemoTarget) {
-                                float pressAmt = pressed ? 1.0f : (isDemoTarget ? demoPress * 0.72f : 0.0f);
-                                float dy = -4.5f * pressAmt;
-                                float sc = 1.0f - 0.06f * pressAmt;
-                                Vector4 col = pressed
-                                    ? Vector4{ 0.20f, 1.0f, 1.0f, 1.0f }
-                                    : (isDemoTarget
-                                        ? Vector4{ std::lerp(0.85f, 0.35f, pressAmt), std::lerp(0.92f, 1.0f, pressAmt), 1.0f, 0.98f }
-                                        : Vector4{ 0.78f, 0.86f, 0.95f, 0.88f });
-                                drawHudCentered(sp, kx, ky + dy, kw * sc, kh * sc, 0.0f, col);
-                            };
+                                drawHudCentered(controlUiPadStickArrowsL_.get(), panelX, secY + 10.0f, 72.0f, 72.0f, 0.0f, { 0.25f, 0.95f, 1.0f, 0.85f * arrowPulse });
+                                drawHudCentered(controlUiPadStickBaseL_.get(), panelX, secY + 10.0f, 52.0f, 52.0f, 0.0f, { 0.82f, 0.90f, 0.98f, 0.88f });
+                                drawHudCentered(controlUiPadStickL_.get(), panelX + sx, secY + 10.0f + sy, 46.0f * sc, 46.0f * sc, 0.0f, capCol);
+                            } else {
+                                bool pW = input_->IsKeyPressed(DIK_W);
+                                bool pA = input_->IsKeyPressed(DIK_A);
+                                bool pS = input_->IsKeyPressed(DIK_S);
+                                bool pD = input_->IsKeyPressed(DIK_D);
+                                bool anyWasd = pW || pA || pS || pD;
+                                int demoKey = static_cast<int>(std::fmod(controlUiTime_ * 1.8f, 4.0f)); // 0:W, 1:D, 2:S, 3:A
+                                float demoPress = 0.5f + 0.5f * std::sin(controlUiTime_ * 1.8f * 2.0f * static_cast<float>(M_PI) - static_cast<float>(M_PI) * 0.5f);
 
-                            drawKeyAnimated(controlUiKeyW_.get(), panelX,         secY + 28.0f, 34.0f, 34.0f, pW, !anyWasd && demoKey == 0);
-                            drawKeyAnimated(controlUiKeyA_.get(), panelX - 36.0f, secY - 7.0f,  34.0f, 34.0f, pA, !anyWasd && demoKey == 3);
-                            drawKeyAnimated(controlUiKeyS_.get(), panelX,         secY - 7.0f,  34.0f, 34.0f, pS, !anyWasd && demoKey == 2);
-                            drawKeyAnimated(controlUiKeyD_.get(), panelX + 36.0f, secY - 7.0f,  34.0f, 34.0f, pD, !anyWasd && demoKey == 1);
+                                auto drawKeyAnimated = [&](Sprite* sp, float kx, float ky, float kw, float kh, bool pressed, bool isDemoTarget) {
+                                    float pressAmt = pressed ? 1.0f : (isDemoTarget ? demoPress * 0.72f : 0.0f);
+                                    float dy = -4.5f * pressAmt;
+                                    float sc = 1.0f - 0.06f * pressAmt;
+                                    Vector4 col = pressed
+                                        ? Vector4{ 0.20f, 1.0f, 1.0f, 1.0f }
+                                        : (isDemoTarget
+                                            ? Vector4{ std::lerp(0.85f, 0.35f, pressAmt), std::lerp(0.92f, 1.0f, pressAmt), 1.0f, 0.98f }
+                                            : Vector4{ 0.78f, 0.86f, 0.95f, 0.88f });
+                                    drawHudCentered(sp, kx, ky + dy, kw * sc, kh * sc, 0.0f, col);
+                                };
+
+                                drawKeyAnimated(controlUiKeyW_.get(), panelX,         secY + 28.0f, 34.0f, 34.0f, pW, !anyWasd && demoKey == 0);
+                                drawKeyAnimated(controlUiKeyA_.get(), panelX - 36.0f, secY - 7.0f,  34.0f, 34.0f, pA, !anyWasd && demoKey == 3);
+                                drawKeyAnimated(controlUiKeyS_.get(), panelX,         secY - 7.0f,  34.0f, 34.0f, pS, !anyWasd && demoKey == 2);
+                                drawKeyAnimated(controlUiKeyD_.get(), panelX + 36.0f, secY - 7.0f,  34.0f, 34.0f, pD, !anyWasd && demoKey == 1);
+                            }
                             drawHudCentered(controlUiLabelMove_.get(), panelX, secY - 40.0f, 132.0f, 24.0f, 0.0f, { 0.92f, 0.97f, 1.0f, 0.95f });
                         }
 
-                        // ── セクション2: マウス ターゲット操作（実マウス移動連動＋8の字アイドル動き） ──
+                        // ── セクション2: 照準（キーボード: マウス / コントローラー: Rスティック） ──
                         {
                             float secY = 128.0f;
-                            float idleX = std::sin(controlUiTime_ * 2.4f) * 9.0f;
-                            float idleY = std::sin(controlUiTime_ * 4.8f) * 4.5f;
-                            float realMoveLen = std::sqrt(controlUiMouseOffset_.x * controlUiMouseOffset_.x + controlUiMouseOffset_.y * controlUiMouseOffset_.y);
-                            float realBlend = std::clamp(realMoveLen / 3.0f, 0.0f, 1.0f);
-                            float mx = std::lerp(idleX, controlUiMouseOffset_.x, realBlend);
-                            float my = std::lerp(idleY, controlUiMouseOffset_.y, realBlend);
-
                             float arrowPulse = 0.65f + 0.35f * std::sin(controlUiTime_ * 5.0f);
-                            drawHudCentered(controlUiAimArrows_.get(), panelX, secY + 10.0f, 70.0f, 70.0f, 0.0f, { 0.25f, 0.95f, 1.0f, 0.85f * arrowPulse });
-                            drawHudCentered(controlUiAimMouse_.get(), panelX + mx, secY + 10.0f + my, 36.0f, 45.0f, 0.0f, { 0.95f, 0.98f, 1.0f, 0.98f });
+                            if (isPadConnected) {
+                                Vector2 rs = input_->GetRightStick();
+                                float rsMag = std::sqrt(rs.x * rs.x + rs.y * rs.y);
+                                bool isAimingStick = (rsMag > 0.05f);
+                                float idleX = std::sin(controlUiTime_ * 2.4f) * 9.5f;
+                                float idleY = std::sin(controlUiTime_ * 4.8f) * 5.5f;
+                                float rx = isAimingStick ? (rs.x * 11.5f) : idleX;
+                                float ry = isAimingStick ? (rs.y * 11.5f) : idleY;
+                                float sc = isAimingStick ? (1.0f - 0.05f * std::clamp(rsMag, 0.0f, 1.0f)) : 1.0f;
+                                Vector4 capCol = isAimingStick
+                                    ? Vector4{ 0.25f, 1.0f, 1.0f, 1.0f }
+                                    : Vector4{ 0.90f, 0.96f, 1.0f, 0.98f };
+
+                                drawHudCentered(controlUiAimArrows_.get(), panelX, secY + 10.0f, 72.0f, 72.0f, 0.0f, { 0.25f, 0.95f, 1.0f, 0.85f * arrowPulse });
+                                drawHudCentered(controlUiPadStickBaseR_.get(), panelX, secY + 10.0f, 52.0f, 52.0f, 0.0f, { 0.82f, 0.90f, 0.98f, 0.88f });
+                                drawHudCentered(controlUiPadStickR_.get(), panelX + rx, secY + 10.0f + ry, 46.0f * sc, 46.0f * sc, 0.0f, capCol);
+                            } else {
+                                float idleX = std::sin(controlUiTime_ * 2.4f) * 9.0f;
+                                float idleY = std::sin(controlUiTime_ * 4.8f) * 4.5f;
+                                float realMoveLen = std::sqrt(controlUiMouseOffset_.x * controlUiMouseOffset_.x + controlUiMouseOffset_.y * controlUiMouseOffset_.y);
+                                float realBlend = std::clamp(realMoveLen / 3.0f, 0.0f, 1.0f);
+                                float mx = std::lerp(idleX, controlUiMouseOffset_.x, realBlend);
+                                float my = std::lerp(idleY, controlUiMouseOffset_.y, realBlend);
+
+                                drawHudCentered(controlUiAimArrows_.get(), panelX, secY + 10.0f, 70.0f, 70.0f, 0.0f, { 0.25f, 0.95f, 1.0f, 0.85f * arrowPulse });
+                                drawHudCentered(controlUiAimMouse_.get(), panelX + mx, secY + 10.0f + my, 36.0f, 45.0f, 0.0f, { 0.95f, 0.98f, 1.0f, 0.98f });
+                            }
                             drawHudCentered(controlUiLabelAim_.get(), panelX, secY - 40.0f, 132.0f, 24.0f, 0.0f, { 0.92f, 0.97f, 1.0f, 0.95f });
                         }
 
-                        // ── セクション3: マウス 左クリック 弾発射（実クリック連動＋周期クリック演出） ──
+                        // ── セクション3: 弾発射（キーボード: 左クリック / コントローラー: RT） ──
                         {
                             float secY = 18.0f;
-                            bool mouseLeftDown = input_->IsMousePressed(0);
                             float demoCycle = std::fmod(controlUiTime_, 1.15f);
                             bool demoClicking = (demoCycle < 0.24f);
-                            bool activeClick = mouseLeftDown || (controlUiClickAnim_ < 0.45f) || demoClicking;
-                            float clickPress = mouseLeftDown ? 1.0f : (demoClicking ? std::sin((demoCycle / 0.24f) * static_cast<float>(M_PI)) : (1.0f - std::clamp(controlUiClickAnim_ / 0.45f, 0.0f, 1.0f)));
+                            if (isPadConnected) {
+                                float rtVal = input_->GetRightTrigger();
+                                bool rtDown = input_->IsRightTriggerPressed();
+                                bool activeShot = rtDown || (rtVal > 0.05f) || (controlUiClickAnim_ < 0.45f) || demoClicking;
+                                float pressAmt = (rtDown || rtVal > 0.05f)
+                                    ? (std::max)(rtVal, rtDown ? 1.0f : 0.0f)
+                                    : (demoClicking ? std::sin((demoCycle / 0.24f) * static_cast<float>(M_PI)) * 0.78f
+                                                    : (1.0f - std::clamp(controlUiClickAnim_ / 0.45f, 0.0f, 1.0f)));
+                                float dy = -4.5f * pressAmt;
+                                float sc = 1.0f - 0.06f * pressAmt;
+                                Vector4 rtCol = rtDown
+                                    ? Vector4{ 1.0f, 0.34f, 0.22f, 1.0f }
+                                    : Vector4{ std::lerp(0.86f, 1.0f, pressAmt), std::lerp(0.92f, 0.68f, pressAmt), std::lerp(1.0f, 0.28f, pressAmt), 0.96f };
 
-                            float mY = secY + 10.0f - 2.5f * clickPress;
-                            drawHudCentered(controlUiShotMouse_.get(), panelX, mY, 38.0f, 48.0f, 0.0f, { 0.92f, 0.96f, 1.0f, 0.96f });
-                            if (activeClick) {
-                                Vector4 clickCol = mouseLeftDown
-                                    ? Vector4{ 1.0f, 0.28f, 0.20f, 0.98f }
-                                    : Vector4{ 1.0f, 0.62f, 0.18f, 0.92f * clickPress };
-                                drawHudCentered(controlUiShotLClick_.get(), panelX, mY, 38.0f, 48.0f, 0.0f, clickCol);
+                                drawHudCentered(controlUiPadRt_.get(), panelX, secY + 10.0f + dy, 46.0f * sc, 58.0f * sc, 0.0f, rtCol);
+                                if (activeShot) {
+                                    float ripT = rtDown ? controlUiClickAnim_ : (demoClicking ? (demoCycle / 0.24f) : controlUiClickAnim_);
+                                    if (ripT < 1.0f) {
+                                        float ripSize = std::lerp(16.0f, 52.0f, ripT);
+                                        drawHudCentered(controlUiShotRipple_.get(), panelX, secY + 10.0f + dy, ripSize, ripSize, 0.0f,
+                                            { 1.0f, 0.48f, 0.18f, (1.0f - ripT) * 0.85f });
+                                    }
+                                }
+                            } else {
+                                bool mouseLeftDown = input_->IsMousePressed(0);
+                                bool activeClick = mouseLeftDown || (controlUiClickAnim_ < 0.45f) || demoClicking;
+                                float clickPress = mouseLeftDown ? 1.0f : (demoClicking ? std::sin((demoCycle / 0.24f) * static_cast<float>(M_PI)) : (1.0f - std::clamp(controlUiClickAnim_ / 0.45f, 0.0f, 1.0f)));
 
-                                float ripT = mouseLeftDown ? controlUiClickAnim_ : (demoClicking ? (demoCycle / 0.24f) : controlUiClickAnim_);
-                                if (ripT < 1.0f) {
-                                    float ripSize = std::lerp(14.0f, 48.0f, ripT);
-                                    drawHudCentered(controlUiShotRipple_.get(), panelX - 10.0f, mY + 12.0f, ripSize, ripSize, 0.0f,
-                                        { 1.0f, 0.48f, 0.18f, (1.0f - ripT) * 0.85f });
+                                float mY = secY + 10.0f - 2.5f * clickPress;
+                                drawHudCentered(controlUiShotMouse_.get(), panelX, mY, 38.0f, 48.0f, 0.0f, { 0.92f, 0.96f, 1.0f, 0.96f });
+                                if (activeClick) {
+                                    Vector4 clickCol = mouseLeftDown
+                                        ? Vector4{ 1.0f, 0.28f, 0.20f, 0.98f }
+                                        : Vector4{ 1.0f, 0.62f, 0.18f, 0.92f * clickPress };
+                                    drawHudCentered(controlUiShotLClick_.get(), panelX, mY, 38.0f, 48.0f, 0.0f, clickCol);
+
+                                    float ripT = mouseLeftDown ? controlUiClickAnim_ : (demoClicking ? (demoCycle / 0.24f) : controlUiClickAnim_);
+                                    if (ripT < 1.0f) {
+                                        float ripSize = std::lerp(14.0f, 48.0f, ripT);
+                                        drawHudCentered(controlUiShotRipple_.get(), panelX - 10.0f, mY + 12.0f, ripSize, ripSize, 0.0f,
+                                            { 1.0f, 0.48f, 0.18f, (1.0f - ripT) * 0.85f });
+                                    }
                                 }
                             }
                             drawHudCentered(controlUiLabelShot_.get(), panelX, secY - 40.0f, 132.0f, 24.0f, 0.0f, { 0.92f, 0.97f, 1.0f, 0.95f });
                         }
 
-                        // ── セクション4: SHIFT ブースト（実Shift押下＆ブースト連動＋押し込みデモ） ──
+                        // ── セクション4: ブースト（キーボード: SHIFT / コントローラー: LB） ──
                         {
                             float secY = -92.0f;
-                            bool pShift = input_->IsKeyPressed(DIK_LSHIFT) || isBoosting_;
-                            float shiftDemo = (!pShift) ? (std::max)(0.0f, std::sin(controlUiTime_ * 3.0f + 1.2f)) : 0.0f;
-                            float pressAmt = pShift ? 1.0f : shiftDemo * 0.65f;
-                            Vector4 shiftCol = pShift
+                            bool pBoost = isPadConnected
+                                ? (input_->IsPadButtonPressed(XINPUT_GAMEPAD_LEFT_SHOULDER) || isBoosting_)
+                                : (input_->IsKeyPressed(DIK_LSHIFT) || isBoosting_);
+                            float boostDemo = (!pBoost) ? (std::max)(0.0f, std::sin(controlUiTime_ * 3.0f + 1.2f)) : 0.0f;
+                            float pressAmt = pBoost ? 1.0f : boostDemo * 0.65f;
+                            Vector4 boostCol = pBoost
                                 ? Vector4{ 1.0f, 0.88f, 0.22f, 1.0f }
                                 : Vector4{ std::lerp(0.85f, 0.30f, pressAmt), std::lerp(0.92f, 0.98f, pressAmt), 1.0f, 0.95f };
-                            drawHudCentered(controlUiKeyShift_.get(), panelX, secY + 10.0f - 4.5f * pressAmt, 96.0f * (1.0f - 0.05f * pressAmt), 42.0f * (1.0f - 0.05f * pressAmt), 0.0f, shiftCol);
+                            Sprite* boostSprite = isPadConnected ? controlUiPadLb_.get() : controlUiKeyShift_.get();
+                            drawHudCentered(boostSprite, panelX, secY + 10.0f - 4.5f * pressAmt, 96.0f * (1.0f - 0.05f * pressAmt), 42.0f * (1.0f - 0.05f * pressAmt), 0.0f, boostCol);
                             drawHudCentered(controlUiLabelBoost_.get(), panelX, secY - 36.0f, 144.0f, 24.0f, 0.0f,
-                                pShift ? Vector4{ 1.0f, 0.92f, 0.35f, 0.98f } : Vector4{ 0.92f, 0.97f, 1.0f, 0.95f });
+                                pBoost ? Vector4{ 1.0f, 0.92f, 0.35f, 0.98f } : Vector4{ 0.92f, 0.97f, 1.0f, 0.95f });
                         }
 
-                        // ── セクション5: Q モード切替（クールタイムゲージの直上に配置し連動性を分かりやすく！） ──
+                        // ── セクション5: モード切替（キーボード: Q / コントローラー: LT） ──
                         {
                             float secY = -198.0f;
-                            bool pQ = input_->IsKeyPressed(DIK_Q);
-                            bool qReady = (lockOnCooldownTimer_ <= 0.001f);
-                            float qDemo = (qReady && !isLockOnMode_) ? (std::max)(0.0f, std::sin(controlUiTime_ * 3.8f)) : 0.0f;
-                            float pressAmt = (pQ || isLockOnMode_) ? 1.0f : qDemo * 0.65f;
-                            Vector4 qCol = isLockOnMode_
+                            bool pLockBtn = isPadConnected
+                                ? input_->IsLeftTriggerPressed()
+                                : input_->IsKeyPressed(DIK_Q);
+                            float ltAnalog = isPadConnected ? input_->GetLeftTrigger() : 0.0f;
+                            bool lockReady = (lockOnCooldownTimer_ <= 0.001f);
+                            float lockDemo = (lockReady && !isLockOnMode_) ? (std::max)(0.0f, std::sin(controlUiTime_ * 3.8f)) : 0.0f;
+                            float pressAmt = (pLockBtn || isLockOnMode_) ? 1.0f : (std::max)(ltAnalog, lockDemo * 0.65f);
+                            Vector4 lockCol = isLockOnMode_
                                 ? Vector4{ 1.0f, 0.55f, 0.12f, 1.0f }
-                                : (qReady
+                                : (lockReady
                                     ? Vector4{ std::lerp(0.85f, 0.20f, pressAmt), 0.98f, 1.0f, 0.98f }
                                     : Vector4{ 0.42f, 0.46f, 0.52f, 0.72f });
-                            drawHudCentered(controlUiKeyQ_.get(), panelX, secY + 10.0f - 4.5f * pressAmt, 44.0f * (1.0f - 0.06f * pressAmt), 44.0f * (1.0f - 0.06f * pressAmt), 0.0f, qCol);
+                            if (isPadConnected) {
+                                drawHudCentered(controlUiPadLt_.get(), panelX, secY + 10.0f - 4.5f * pressAmt, 46.0f * (1.0f - 0.06f * pressAmt), 58.0f * (1.0f - 0.06f * pressAmt), 0.0f, lockCol);
+                            } else {
+                                drawHudCentered(controlUiKeyQ_.get(), panelX, secY + 10.0f - 4.5f * pressAmt, 44.0f * (1.0f - 0.06f * pressAmt), 44.0f * (1.0f - 0.06f * pressAmt), 0.0f, lockCol);
+                            }
                             drawHudCentered(controlUiLabelLockOn_.get(), panelX, secY - 38.0f, 146.0f, 24.0f, 0.0f,
                                 isLockOnMode_ ? Vector4{ 1.0f, 0.75f, 0.25f, 0.98f } : Vector4{ 0.92f, 0.97f, 1.0f, 0.95f });
                         }
@@ -9647,70 +9724,8 @@ void GamePlayScene::Draw() {
         commandList->OMSetRenderTargets(1, &backBufferHandle, false, &dsvHandle);
     }
 
-    // SrvManagerのデスクリプタヒープをセット
-    SrvManager::GetInstance()->PreDraw();
-
-    // 適切なパイプラインを選択
-    ID3D12PipelineState* pso = nullptr;
-    switch (activePostProcess_) {
-    case kNone:
-    default:
-        pso = graphicsPipeline_->GetFullscreenPipelineState();
-        break;
-    case kGrayscale:
-        pso = graphicsPipeline_->GetGrayscalePipelineState();
-        break;
-    case kSepia:
-        pso = graphicsPipeline_->GetSepiaPipelineState();
-        break;
-    case kVignette:
-        pso = graphicsPipeline_->GetVignettePipelineState();
-        break;
-    case kBoxFilter:
-        pso = graphicsPipeline_->GetBoxFilterPipelineState();
-        break;
-    case kOutline:
-        pso = graphicsPipeline_->GetDepthOutlinePipelineState();
-        break;
-    case kRadialBlur:
-        pso = graphicsPipeline_->GetRadialBlurPipelineState();
-        break;
-    case kDissolve:
-        pso = graphicsPipeline_->GetDissolvePipelineState();
-        break;
-    case kRandom:
-        pso = graphicsPipeline_->GetRandomPipelineState();
-        break;
-    }
-
-    // Fullscreenパイプラインで描画
-    commandList->SetPipelineState(pso);
-    if (activePostProcess_ == kDissolve) {
-        commandList->SetGraphicsRootSignature(graphicsPipeline_->GetDissolveRootSignature());
-        SrvManager::GetInstance()->SetGraphicsRootDescriptorTable(0, postProcess_->GetSrvIndex());
-        SrvManager::GetInstance()->SetGraphicsRootDescriptorTable(1, activeNoiseSrvIndex_);
-        commandList->SetGraphicsRootConstantBufferView(2, dissolveParamResource_->GetGPUVirtualAddress());
-    } else if (activePostProcess_ == kOutline) {
-        // 深度バッファをPIXEL_SHADER_RESOURCE状態へ安全に遷移
-        dxCommon_->TransitionDepthStencilState(D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
-        commandList->SetGraphicsRootSignature(graphicsPipeline_->GetDepthOutlineRootSignature());
-        SrvManager::GetInstance()->SetGraphicsRootDescriptorTable(0, postProcess_->GetSrvIndex()); // t0: カラー
-        SrvManager::GetInstance()->SetGraphicsRootDescriptorTable(1, depthSrvIndex_);               // t1: 深度
-    } else {
-        commandList->SetGraphicsRootSignature(graphicsPipeline_->GetFullscreenRootSignature());
-        SrvManager::GetInstance()->SetGraphicsRootDescriptorTable(0, postProcess_->GetSrvIndex());
-        if (activePostProcess_ == kVignette && vignetteParamResource_) {
-            commandList->SetGraphicsRootConstantBufferView(1, vignetteParamResource_->GetGPUVirtualAddress());
-        } else if (activePostProcess_ == kBoxFilter && boxFilterParamResource_) {
-            commandList->SetGraphicsRootConstantBufferView(1, boxFilterParamResource_->GetGPUVirtualAddress());
-        } else if (activePostProcess_ == kRadialBlur && radialBlurParamResource_) {
-            commandList->SetGraphicsRootConstantBufferView(1, radialBlurParamResource_->GetGPUVirtualAddress());
-        } else if (activePostProcess_ == kRandom && randomParamResource_) {
-            commandList->SetGraphicsRootConstantBufferView(1, randomParamResource_->GetGPUVirtualAddress());
-        }
-    }
-    commandList->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
-    commandList->DrawInstanced(3, 1, 0, 0);
+    // 共通ポストプロセス適用ヘルパーでフルスクリーン描画
+    ApplyPostProcess(commandList);
 }
 
 
@@ -9780,32 +9795,39 @@ void GamePlayScene::ApplyGroupFormation(int groupIndex) {
         Enemy& enemy = enemies_[enemyIdx];
         
         // フォーメーションに応じたレール左右(relX)・上下(relY)・先後(railOfs)オフセット
+        static constexpr Vector3 kVShapeOffsets[kEnemiesPerGroup] = {
+            {   0.0f, 0.0f,   0.0f },
+            { -10.0f, 0.0f, -15.0f },
+            {  10.0f, 0.0f, -15.0f },
+            { -20.0f, 0.0f, -30.0f },
+            {  20.0f, 0.0f, -30.0f },
+        };
+        constexpr float kCircleRadius = 14.0f;
+        constexpr float kLineSpacingX = 12.0f;
+        constexpr float kSlantSpacingY = 6.0f;
+        constexpr float kSlantSpacingZ = -10.0f;
+
         float relX = 0.0f, relY = 0.0f, railOfs = 0.0f;
-        
+        const float centeredIdx = static_cast<float>(idx) - (kEnemiesPerGroup - 1) * 0.5f;
         switch (group.formation) {
         case FormationType::kVShape:
-            if (idx == 0) { relX =   0.0f; relY = 0.0f; railOfs =   0.0f; }
-            else if (idx == 1) { relX = -10.0f; relY = 0.0f; railOfs = -15.0f; }
-            else if (idx == 2) { relX =  10.0f; relY = 0.0f; railOfs = -15.0f; }
-            else if (idx == 3) { relX = -20.0f; relY = 0.0f; railOfs = -30.0f; }
-            else if (idx == 4) { relX =  20.0f; relY = 0.0f; railOfs = -30.0f; }
+            relX = kVShapeOffsets[idx].x;
+            relY = kVShapeOffsets[idx].y;
+            railOfs = kVShapeOffsets[idx].z;
             break;
         case FormationType::kCircle: {
-            float angle = ((float)idx / kEnemiesPerGroup) * 2.0f * (float)M_PI;
-            relX = std::cos(angle) * 14.0f;
-            relY = std::sin(angle) * 14.0f;
-            railOfs = 0.0f;
+            float angle = (static_cast<float>(idx) / kEnemiesPerGroup) * 2.0f * static_cast<float>(M_PI);
+            relX = std::cos(angle) * kCircleRadius;
+            relY = std::sin(angle) * kCircleRadius;
             break;
         }
         case FormationType::kLineX:
-            relX = ((float)idx - (kEnemiesPerGroup - 1) * 0.5f) * 12.0f;
-            relY = 0.0f;
-            railOfs = 0.0f;
+            relX = centeredIdx * kLineSpacingX;
             break;
         case FormationType::kSlant:
-            relX = ((float)idx - (kEnemiesPerGroup - 1) * 0.5f) * 12.0f;
-            relY = ((float)idx - (kEnemiesPerGroup - 1) * 0.5f) * 6.0f;
-            railOfs = ((float)idx - (kEnemiesPerGroup - 1) * 0.5f) * -10.0f;
+            relX = centeredIdx * kLineSpacingX;
+            relY = centeredIdx * kSlantSpacingY;
+            railOfs = centeredIdx * kSlantSpacingZ;
             break;
         }
         
@@ -9874,17 +9896,16 @@ void GamePlayScene::RespawnEnemyGroup(int groupIndex, float playerZ) {
 }
 
 void GamePlayScene::UpdateDemo(float deltaTime) {
-    // 0. 数字キーによるプリセット切り替え
-    if (input_->IsKeyTriggered(DIK_1)) ApplyPreset(0);
-    else if (input_->IsKeyTriggered(DIK_2)) ApplyPreset(1);
-    else if (input_->IsKeyTriggered(DIK_3)) ApplyPreset(2);
-    else if (input_->IsKeyTriggered(DIK_4)) ApplyPreset(3);
-    else if (input_->IsKeyTriggered(DIK_5)) ApplyPreset(4);
-    else if (input_->IsKeyTriggered(DIK_6)) ApplyPreset(5);
-    else if (input_->IsKeyTriggered(DIK_7)) ApplyPreset(6);
-    else if (input_->IsKeyTriggered(DIK_8)) ApplyPreset(7);
-    else if (input_->IsKeyTriggered(DIK_9)) ApplyPreset(8);
-    else if (input_->IsKeyTriggered(DIK_0)) ApplyPreset(9);
+    // 0. 数字キーによるプリセット切り替え（キー配列によるデータ駆動ループ）
+    static constexpr BYTE kPresetKeys[kEffectPresetCount] = {
+        DIK_1, DIK_2, DIK_3, DIK_4, DIK_5, DIK_6, DIK_7, DIK_8, DIK_9, DIK_0
+    };
+    for (int i = 0; i < kEffectPresetCount; ++i) {
+        if (input_->IsKeyTriggered(kPresetKeys[i])) {
+            ApplyPreset(i);
+            break;
+        }
+    }
 
     // 1. ヒットストップ処理
     if (hitstopTimer_ > 0.0f) {
@@ -9978,7 +9999,7 @@ void GamePlayScene::UpdateDemo(float deltaTime) {
         currentFighterPos_ = playerPos_;
     }
 
-    bool attackTrigger = input_->IsKeyTriggered(DIK_SPACE);
+    bool attackTrigger = input_->IsKeyTriggered(DIK_SPACE) || input_->IsRightTriggerTriggered();
     
     // オートデモタイマー更新
     if (autoPlay_) {
@@ -10516,70 +10537,8 @@ void GamePlayScene::DrawDemo() {
     D3D12_CPU_DESCRIPTOR_HANDLE dsvHandle = dxCommon_->GetDsvHandle();
     commandList->OMSetRenderTargets(1, &backBufferHandle, false, &dsvHandle);
 
-    // SrvManagerのデスクリプタヒープをセット
-    SrvManager::GetInstance()->PreDraw();
-
-    // 適切なパイプラインを選択
-    ID3D12PipelineState* pso = nullptr;
-    switch (activePostProcess_) {
-    case kNone:
-    default:
-        pso = graphicsPipeline_->GetFullscreenPipelineState();
-        break;
-    case kGrayscale:
-        pso = graphicsPipeline_->GetGrayscalePipelineState();
-        break;
-    case kSepia:
-        pso = graphicsPipeline_->GetSepiaPipelineState();
-        break;
-    case kVignette:
-        pso = graphicsPipeline_->GetVignettePipelineState();
-        break;
-    case kBoxFilter:
-        pso = graphicsPipeline_->GetBoxFilterPipelineState();
-        break;
-    case kOutline:
-        pso = graphicsPipeline_->GetDepthOutlinePipelineState();
-        break;
-    case kRadialBlur:
-        pso = graphicsPipeline_->GetRadialBlurPipelineState();
-        break;
-    case kDissolve:
-        pso = graphicsPipeline_->GetDissolvePipelineState();
-        break;
-    case kRandom:
-        pso = graphicsPipeline_->GetRandomPipelineState();
-        break;
-    }
-
-    // Fullscreenパイプラインで描画
-    commandList->SetPipelineState(pso);
-    if (activePostProcess_ == kDissolve) {
-        commandList->SetGraphicsRootSignature(graphicsPipeline_->GetDissolveRootSignature());
-        SrvManager::GetInstance()->SetGraphicsRootDescriptorTable(0, postProcess_->GetSrvIndex());
-        SrvManager::GetInstance()->SetGraphicsRootDescriptorTable(1, activeNoiseSrvIndex_);
-        commandList->SetGraphicsRootConstantBufferView(2, dissolveParamResource_->GetGPUVirtualAddress());
-    } else if (activePostProcess_ == kOutline) {
-        // 深度バッファをPIXEL_SHADER_RESOURCE状態へ安全に遷移
-        dxCommon_->TransitionDepthStencilState(D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
-        commandList->SetGraphicsRootSignature(graphicsPipeline_->GetDepthOutlineRootSignature());
-        SrvManager::GetInstance()->SetGraphicsRootDescriptorTable(0, postProcess_->GetSrvIndex()); // t0: カラー
-        SrvManager::GetInstance()->SetGraphicsRootDescriptorTable(1, depthSrvIndex_);               // t1: 深度
-    } else {
-        commandList->SetGraphicsRootSignature(graphicsPipeline_->GetFullscreenRootSignature());
-        SrvManager::GetInstance()->SetGraphicsRootDescriptorTable(0, postProcess_->GetSrvIndex());
-        if (activePostProcess_ == kVignette && vignetteParamResource_) {
-            commandList->SetGraphicsRootConstantBufferView(1, vignetteParamResource_->GetGPUVirtualAddress());
-        } else if (activePostProcess_ == kBoxFilter && boxFilterParamResource_) {
-            commandList->SetGraphicsRootConstantBufferView(1, boxFilterParamResource_->GetGPUVirtualAddress());
-        } else if (activePostProcess_ == kRadialBlur && radialBlurParamResource_) {
-            commandList->SetGraphicsRootConstantBufferView(1, radialBlurParamResource_->GetGPUVirtualAddress());
-        } else if (activePostProcess_ == kRandom && randomParamResource_) {
-            commandList->SetGraphicsRootConstantBufferView(1, randomParamResource_->GetGPUVirtualAddress());
-        }
-    }
-    commandList->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
-    commandList->DrawInstanced(3, 1, 0, 0);
+    // 共通ポストプロセス適用ヘルパーでフルスクリーン描画
+    ApplyPostProcess(commandList);
 
     // 3. ImGuiデモパネル
 #ifdef USE_IMGUI
@@ -10704,145 +10663,285 @@ void GamePlayScene::DrawDemo() {
         "[1] - [0] keys: Select Effect Preset\n"
         "[Z/C] key: Rotate Free Camera Left/Right");
     
+    ImGui::Separator();
+    if (ImGui::Button("Save Preset to File")) {
+        int idx = std::clamp(selectedEffectPreset_, 0, kEffectPresetCount - 1);
+        EffectPresetData& preset = effectPresets_[idx];
+        preset.baseColor = effectBaseColor_;
+        preset.particleCount = effectParticleCount_;
+        preset.particleSpeed = effectParticleSpeed_;
+        preset.gravity = effectGravity_;
+        preset.cameraShakeIntensity = cameraShakeIntensity_;
+        preset.cameraShakeTimeMax = cameraShakeTimeMax_;
+        preset.hitstopTimeMax = hitstopTimeMax_;
+        preset.useRadialBlur = useRadialBlur_;
+        preset.maxBlurWidth = maxBlurWidth_;
+        preset.useImpactFlash = useImpactFlash_;
+        preset.flashColor = flashColor_;
+        SaveEffectPresetsToFile();
+    }
+    ImGui::SameLine();
+    if (ImGui::Button("Reload Presets from File")) {
+        LoadEffectPresetsFromFile();
+        ApplyPreset(selectedEffectPreset_);
+    }
+
     ImGui::End();
 #endif
 }
 
-void GamePlayScene::ApplyPreset(int presetIndex) {
-    selectedEffectPreset_ = presetIndex;
-    
-    switch (presetIndex) {
-    case 0: // 通常スパーク
-        effectBaseColor_ = {1.0f, 0.6f, 0.1f};
-        effectParticleCount_ = 60;
-        effectParticleSpeed_ = 15.0f;
-        effectGravity_ = 0.0f;
-        cameraShakeIntensity_ = 1.5f;
-        cameraShakeTimeMax_ = 0.30f;
-        hitstopTimeMax_ = 0.08f;
-        useRadialBlur_ = true;
-        maxBlurWidth_ = 0.04f;
-        useImpactFlash_ = true;
-        flashColor_ = {1.0f, 1.0f, 1.0f, 1.0f};
-        break;
-    case 1: // 火炎バースト
-        effectBaseColor_ = {1.0f, 0.35f, 0.0f};
-        effectParticleCount_ = 100;
-        effectParticleSpeed_ = 12.0f;
-        effectGravity_ = -0.1f;
-        cameraShakeIntensity_ = 2.8f;
-        cameraShakeTimeMax_ = 0.45f;
-        hitstopTimeMax_ = 0.12f;
-        useRadialBlur_ = true;
-        maxBlurWidth_ = 0.06f;
-        useImpactFlash_ = true;
-        flashColor_ = {1.0f, 0.4f, 0.1f, 1.0f};
-        break;
-    case 2: // 超高圧放電
-        effectBaseColor_ = {0.1f, 0.8f, 1.0f};
-        effectParticleCount_ = 75;
-        effectParticleSpeed_ = 28.0f;
-        effectGravity_ = 0.0f;
-        cameraShakeIntensity_ = 2.0f;
-        cameraShakeTimeMax_ = 0.15f;
-        hitstopTimeMax_ = 0.03f;
-        useRadialBlur_ = true;
-        maxBlurWidth_ = 0.08f;
-        useImpactFlash_ = true;
-        flashColor_ = {0.2f, 0.8f, 1.0f, 1.0f};
-        break;
-    case 3: // 真空斬撃 (揺れなし・フラッシュなし・ストップなし)
-        effectBaseColor_ = {0.2f, 1.0f, 0.4f};
-        effectParticleCount_ = 50;
-        effectParticleSpeed_ = 22.0f;
-        effectGravity_ = 0.0f;
-        cameraShakeIntensity_ = 0.0f;
-        cameraShakeTimeMax_ = 0.0f;
-        hitstopTimeMax_ = 0.0f;
-        useRadialBlur_ = false;
-        maxBlurWidth_ = 0.0f;
-        useImpactFlash_ = false;
-        flashColor_ = {1.0f, 1.0f, 1.0f, 1.0f};
-        break;
-    case 4: // 特異点重力爆発 (時間差重揺れ・暗黒フラッシュ)
-        effectBaseColor_ = {0.6f, 0.1f, 0.9f};
-        effectParticleCount_ = 120;
-        effectParticleSpeed_ = 18.0f;
-        effectGravity_ = 0.8f;
-        cameraShakeIntensity_ = 2.5f;
-        cameraShakeTimeMax_ = 0.60f;
-        hitstopTimeMax_ = 0.20f;
-        useRadialBlur_ = true;
-        maxBlurWidth_ = 0.12f;
-        useImpactFlash_ = true;
-        flashColor_ = {0.15f, 0.0f, 0.25f, 1.0f}; // 暗い黒紫色
-        break;
-    case 5: // 氷結・氷華 (揺れなし・最大フリーズ・冷気フラッシュ)
-        effectBaseColor_ = {0.7f, 0.9f, 1.0f};
-        effectParticleCount_ = 80;
-        effectParticleSpeed_ = 8.0f;
-        effectGravity_ = 0.02f;
-        cameraShakeIntensity_ = 0.0f;
-        cameraShakeTimeMax_ = 0.0f;
-        hitstopTimeMax_ = 0.30f;
-        useRadialBlur_ = false;
-        maxBlurWidth_ = 0.0f;
-        useImpactFlash_ = true;
-        flashColor_ = {0.4f, 0.75f, 1.0f, 1.0f};
-        break;
-    case 6: // デジタルバグ (物理シェイクなし・フラッシュなし・ノイズ画面バグ)
-        effectBaseColor_ = {0.0f, 1.0f, 0.3f};
-        effectParticleCount_ = 90;
-        effectParticleSpeed_ = 25.0f;
-        effectGravity_ = 0.0f;
-        cameraShakeIntensity_ = 0.0f;
-        cameraShakeTimeMax_ = 0.0f;
-        hitstopTimeMax_ = 0.0f;
-        useRadialBlur_ = false;
-        maxBlurWidth_ = 0.0f;
-        useImpactFlash_ = false;
-        flashColor_ = {0.0f, 1.0f, 0.2f, 1.0f};
-        break;
-    case 7: // 風・竜巻 (緩い横揺れ・フラッシュなし)
-        effectBaseColor_ = {0.6f, 0.95f, 0.75f};
-        effectParticleCount_ = 70;
-        effectParticleSpeed_ = 18.0f;
-        effectGravity_ = -0.05f;
-        cameraShakeIntensity_ = 0.8f;
-        cameraShakeTimeMax_ = 0.30f;
-        hitstopTimeMax_ = 0.04f;
-        useRadialBlur_ = true;
-        maxBlurWidth_ = 0.045f;
-        useImpactFlash_ = false;
-        flashColor_ = {0.7f, 1.0f, 0.8f, 1.0f};
-        break;
-    case 8: // 神聖・天光 (揺れなし・神々しい黄金フラッシュ)
-        effectBaseColor_ = {1.0f, 0.95f, 0.6f};
-        effectParticleCount_ = 80;
-        effectParticleSpeed_ = 14.0f;
-        effectGravity_ = 0.05f;
-        cameraShakeIntensity_ = 0.0f;
-        cameraShakeTimeMax_ = 0.0f;
-        hitstopTimeMax_ = 0.10f;
-        useRadialBlur_ = true;
-        maxBlurWidth_ = 0.09f;
-        useImpactFlash_ = true;
-        flashColor_ = {1.0f, 0.95f, 0.5f, 1.0f};
-        break;
-    case 9: // カオスボイド・闇物質 (最大全軸揺れ・長ヒットストップ)
-        effectBaseColor_ = {0.45f, 0.05f, 0.75f};
-        effectParticleCount_ = 130;
-        effectParticleSpeed_ = 20.0f;
-        effectGravity_ = 0.5f;
-        cameraShakeIntensity_ = 4.0f;
-        cameraShakeTimeMax_ = 0.75f;
-        hitstopTimeMax_ = 0.25f;
-        useRadialBlur_ = true;
-        maxBlurWidth_ = 0.14f;
-        useImpactFlash_ = true;
-        flashColor_ = {0.35f, 0.0f, 0.55f, 1.0f};
-        break;
+void GamePlayScene::ApplyPostProcess(ID3D12GraphicsCommandList* commandList) {
+    // SrvManagerのデスクリプタヒープをセット
+    SrvManager::GetInstance()->PreDraw();
+
+    // PostProcessType に対応するPSOテーブルから取得（データドリブン）
+    ID3D12PipelineState* const psoTable[] = {
+        graphicsPipeline_->GetFullscreenPipelineState(),   // kNone
+        graphicsPipeline_->GetGrayscalePipelineState(),    // kGrayscale
+        graphicsPipeline_->GetSepiaPipelineState(),        // kSepia
+        graphicsPipeline_->GetVignettePipelineState(),     // kVignette
+        graphicsPipeline_->GetBoxFilterPipelineState(),    // kBoxFilter
+        graphicsPipeline_->GetDepthOutlinePipelineState(), // kOutline
+        graphicsPipeline_->GetRadialBlurPipelineState(),   // kRadialBlur
+        graphicsPipeline_->GetDissolvePipelineState(),     // kDissolve
+        graphicsPipeline_->GetRandomPipelineState(),       // kRandom
+    };
+    const int psoIndex = std::clamp(static_cast<int>(activePostProcess_), 0, static_cast<int>(_countof(psoTable)) - 1);
+    commandList->SetPipelineState(psoTable[psoIndex]);
+
+    if (activePostProcess_ == kDissolve) {
+        commandList->SetGraphicsRootSignature(graphicsPipeline_->GetDissolveRootSignature());
+        SrvManager::GetInstance()->SetGraphicsRootDescriptorTable(0, postProcess_->GetSrvIndex());
+        SrvManager::GetInstance()->SetGraphicsRootDescriptorTable(1, activeNoiseSrvIndex_);
+        commandList->SetGraphicsRootConstantBufferView(2, dissolveParamResource_->GetGPUVirtualAddress());
+    } else if (activePostProcess_ == kOutline) {
+        dxCommon_->TransitionDepthStencilState(D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
+        commandList->SetGraphicsRootSignature(graphicsPipeline_->GetDepthOutlineRootSignature());
+        SrvManager::GetInstance()->SetGraphicsRootDescriptorTable(0, postProcess_->GetSrvIndex());
+        SrvManager::GetInstance()->SetGraphicsRootDescriptorTable(1, depthSrvIndex_);
+    } else {
+        commandList->SetGraphicsRootSignature(graphicsPipeline_->GetFullscreenRootSignature());
+        SrvManager::GetInstance()->SetGraphicsRootDescriptorTable(0, postProcess_->GetSrvIndex());
+        ID3D12Resource* const cbTable[] = {
+            nullptr,                         // kNone
+            nullptr,                         // kGrayscale
+            nullptr,                         // kSepia
+            vignetteParamResource_.Get(),    // kVignette
+            boxFilterParamResource_.Get(),   // kBoxFilter
+            nullptr,                         // kOutline
+            radialBlurParamResource_.Get(),  // kRadialBlur
+            nullptr,                         // kDissolve
+            randomParamResource_.Get(),      // kRandom
+        };
+        if (cbTable[psoIndex]) {
+            commandList->SetGraphicsRootConstantBufferView(1, cbTable[psoIndex]->GetGPUVirtualAddress());
+        }
     }
+    commandList->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+    commandList->DrawInstanced(3, 1, 0, 0);
+}
+
+void GamePlayScene::StartReplayRecording() {
+    replayRecording_ = true;
+    replayFrameCounter_ = 0;
+    replaySessionIndex_++;
+    const std::string filename = "Resources/replay_frames_" + std::to_string(replaySessionIndex_) + ".csv";
+    std::ofstream repFile(filename, std::ios::trunc);
+    if (repFile.is_open()) {
+        constexpr int kReplayMaxBullets = 20;
+        repFile << "frame,px,py,pz,proll,ppitch";
+        for (int i = 0; i < kMaxEnemies; ++i) {
+            repFile << ",e" << i << "_alive,e" << i << "_x,e" << i << "_y,e" << i << "_z,e" << i << "_rz";
+        }
+        for (int i = 0; i < kReplayMaxBullets; ++i) {
+            repFile << ",b" << i << "_alive,b" << i << "_x,b" << i << "_y,b" << i << "_z";
+        }
+        repFile << ",boss_active,boss_x,boss_y,boss_z,boss_ry\n";
+    }
+}
+
+void GamePlayScene::InitializeDefaultEffectPresets() {
+    effectPresets_ = {{
+        // 0: 通常スパーク
+        { { 1.0f, 0.6f, 0.1f },   60, 15.0f,  0.0f,  1.5f, 0.30f, 0.08f, true,  0.04f,  true,  { 1.0f, 1.0f, 1.0f, 1.0f } },
+        // 1: 火炎バースト
+        { { 1.0f, 0.35f, 0.0f }, 100, 12.0f, -0.1f,  2.8f, 0.45f, 0.12f, true,  0.06f,  true,  { 1.0f, 0.4f, 0.1f, 1.0f } },
+        // 2: 超高圧放電
+        { { 0.1f, 0.8f, 1.0f },   75, 28.0f,  0.0f,  2.0f, 0.15f, 0.03f, true,  0.08f,  true,  { 0.2f, 0.8f, 1.0f, 1.0f } },
+        // 3: 真空斬撃
+        { { 0.2f, 1.0f, 0.4f },   50, 22.0f,  0.0f,  0.0f, 0.0f,  0.0f,  false, 0.0f,   false, { 1.0f, 1.0f, 1.0f, 1.0f } },
+        // 4: 特異点重力爆発
+        { { 0.6f, 0.1f, 0.9f },  120, 18.0f,  0.8f,  2.5f, 0.60f, 0.20f, true,  0.12f,  true,  { 0.15f, 0.0f, 0.25f, 1.0f } },
+        // 5: 氷結・氷華
+        { { 0.7f, 0.9f, 1.0f },   80,  8.0f,  0.02f, 0.0f, 0.0f,  0.30f, false, 0.0f,   true,  { 0.4f, 0.75f, 1.0f, 1.0f } },
+        // 6: デジタルバグ
+        { { 0.0f, 1.0f, 0.3f },   90, 25.0f,  0.0f,  0.0f, 0.0f,  0.0f,  false, 0.0f,   false, { 0.0f, 1.0f, 0.2f, 1.0f } },
+        // 7: 風・竜巻
+        { { 0.6f, 0.95f, 0.75f }, 70, 18.0f, -0.05f, 0.8f, 0.30f, 0.04f, true,  0.045f, false, { 0.7f, 1.0f, 0.8f, 1.0f } },
+        // 8: 神聖・天光
+        { { 1.0f, 0.95f, 0.6f },  80, 14.0f,  0.05f, 0.0f, 0.0f,  0.10f, true,  0.09f,  true,  { 1.0f, 0.95f, 0.5f, 1.0f } },
+        // 9: カオスボイド・闇物質
+        { { 0.45f, 0.05f, 0.75f },130, 20.0f, 0.5f,  4.0f, 0.75f, 0.25f, true,  0.14f,  true,  { 0.35f, 0.0f, 0.55f, 1.0f } },
+    }};
+}
+
+void GamePlayScene::LoadEffectPresetsFromFile(const std::string& filePath) {
+    std::ifstream ifs(filePath);
+    if (!ifs.is_open()) {
+        SaveEffectPresetsToFile(filePath);
+        return;
+    }
+    std::string line;
+    while (std::getline(ifs, line)) {
+        if (line.empty() || line[0] == '#') continue;
+        std::istringstream iss(line);
+        int idx = -1;
+        EffectPresetData data{};
+        int useBlur = 0, useFlash = 0;
+        if (iss >> idx
+            >> data.baseColor.x >> data.baseColor.y >> data.baseColor.z
+            >> data.particleCount >> data.particleSpeed >> data.gravity
+            >> data.cameraShakeIntensity >> data.cameraShakeTimeMax >> data.hitstopTimeMax
+            >> useBlur >> data.maxBlurWidth >> useFlash
+            >> data.flashColor.x >> data.flashColor.y >> data.flashColor.z >> data.flashColor.w) {
+            if (idx >= 0 && idx < kEffectPresetCount) {
+                data.useRadialBlur = (useBlur != 0);
+                data.useImpactFlash = (useFlash != 0);
+                effectPresets_[idx] = data;
+            }
+        }
+    }
+}
+
+void GamePlayScene::SaveEffectPresetsToFile(const std::string& filePath) const {
+    std::ofstream ofs(filePath, std::ios::trunc);
+    if (!ofs.is_open()) return;
+    ofs << "# index baseR baseG baseB count speed gravity shakeInt shakeTime hitstop useBlur blurW useFlash flashR flashG flashB flashA\n";
+    for (int i = 0; i < kEffectPresetCount; ++i) {
+        const auto& p = effectPresets_[i];
+        ofs << i << " "
+            << p.baseColor.x << " " << p.baseColor.y << " " << p.baseColor.z << " "
+            << p.particleCount << " " << p.particleSpeed << " " << p.gravity << " "
+            << p.cameraShakeIntensity << " " << p.cameraShakeTimeMax << " " << p.hitstopTimeMax << " "
+            << (p.useRadialBlur ? 1 : 0) << " " << p.maxBlurWidth << " "
+            << (p.useImpactFlash ? 1 : 0) << " "
+            << p.flashColor.x << " " << p.flashColor.y << " " << p.flashColor.z << " " << p.flashColor.w << "\n";
+    }
+}
+
+void GamePlayScene::LoadGameParamsFromFile(const std::string& filePath) {
+    std::ifstream ifs(filePath);
+    if (!ifs.is_open()) {
+        SaveGameParamsToFile(filePath);
+        return;
+    }
+    /// <summary>
+    /// 外部パラメータファイルのキー名と対応する float メンバのバインディング構造体。
+    /// </summary>
+    struct FloatParamBinding { const char* key; float* target; };
+    const FloatParamBinding kBindings[] = {
+        { "PLAYER_LIMIT_X",          &playerLimitX_ },
+        { "PLAYER_LIMIT_Y",          &playerLimitY_ },
+        { "PLAYER_COLLISION_RADIUS", &playerCollisionRadius_ },
+        { "PLAYER_SPEED_X",          &playerSpeedX_ },
+        { "PLAYER_SPEED_Y",          &playerSpeedY_ },
+        { "PLAYER_MAX_HP",           &playerMaxHP_ },
+        { "BOSS_MAX_HP",             &bossMaxHP_ },
+        { "BOSS_COLLISION_RADIUS",   &bossCollisionRadius_ },
+        { "BOSS_BODY_SCALE",         &bossBodyScale_ },
+        { "BOSS_LEG_SCALE",          &bossLegScale_ },
+        { "BOSS_Y_OFFSET",           &bossYOffset_ },
+        { "BOSS_Z_OFFSET",           &bossZOffset_ },
+        { "BOSS_BODY_ROT_Y",         &bossBodyRotY_ },
+        { "BOSS_BODY_BOUNCE_RANGE",  &bossBodyBounceRange_ },
+        { "BOSS_BODY_ROLL_RANGE",    &bossBodyRollRange_ },
+        { "BOSS_LEG_PIVOT_Y",        &bossLegPivotY_ },
+        { "BOSS_LEG_PIVOT_Z",        &bossLegPivotZ_ },
+        { "BOSS_LEG_SWING_SPEED",    &bossLegSwingSpeed_ },
+        { "BOSS_LEG_SWING_RANGE",    &bossLegSwingRange_ },
+        { "BOSS_LEG_LIFT_RANGE",     &bossLegLiftRange_ },
+        { "BOSS_LEG_PAIR0_X",        &bossLegPairs_[0].pos.x },
+        { "BOSS_LEG_PAIR0_Y",        &bossLegPairs_[0].pos.y },
+        { "BOSS_LEG_PAIR0_Z",        &bossLegPairs_[0].pos.z },
+        { "BOSS_LEG_PAIR0_ROTY",     &bossLegPairs_[0].rotY },
+        { "BOSS_LEG_PAIR1_X",        &bossLegPairs_[1].pos.x },
+        { "BOSS_LEG_PAIR1_Y",        &bossLegPairs_[1].pos.y },
+        { "BOSS_LEG_PAIR1_Z",        &bossLegPairs_[1].pos.z },
+        { "BOSS_LEG_PAIR1_ROTY",     &bossLegPairs_[1].rotY },
+        { "BOSS_LEG_PAIR2_X",        &bossLegPairs_[2].pos.x },
+        { "BOSS_LEG_PAIR2_Y",        &bossLegPairs_[2].pos.y },
+        { "BOSS_LEG_PAIR2_Z",        &bossLegPairs_[2].pos.z },
+        { "BOSS_LEG_PAIR2_ROTY",     &bossLegPairs_[2].rotY },
+        { "BOSS_LEG_PAIR3_X",        &bossLegPairs_[3].pos.x },
+        { "BOSS_LEG_PAIR3_Y",        &bossLegPairs_[3].pos.y },
+        { "BOSS_LEG_PAIR3_Z",        &bossLegPairs_[3].pos.z },
+        { "BOSS_LEG_PAIR3_ROTY",     &bossLegPairs_[3].rotY },
+    };
+
+    std::string line;
+    while (std::getline(ifs, line)) {
+        if (line.empty() || line[0] == '#') continue;
+        size_t pos = line.find('=');
+        if (pos == std::string::npos) continue;
+        std::string key = line.substr(0, pos);
+        std::string val = line.substr(pos + 1);
+        for (const auto& b : kBindings) {
+            if (key == b.key) {
+                try { *(b.target) = std::stof(val); } catch (...) {}
+                break;
+            }
+        }
+    }
+}
+
+void GamePlayScene::SaveGameParamsToFile(const std::string& filePath) const {
+    std::ofstream ofs(filePath, std::ios::trunc);
+    if (!ofs.is_open()) return;
+    ofs << "# GamePlayScene External Balance & Boss Parameters\n";
+    ofs << "PLAYER_LIMIT_X=" << playerLimitX_ << "\n";
+    ofs << "PLAYER_LIMIT_Y=" << playerLimitY_ << "\n";
+    ofs << "PLAYER_COLLISION_RADIUS=" << playerCollisionRadius_ << "\n";
+    ofs << "PLAYER_SPEED_X=" << playerSpeedX_ << "\n";
+    ofs << "PLAYER_SPEED_Y=" << playerSpeedY_ << "\n";
+    ofs << "PLAYER_MAX_HP=" << playerMaxHP_ << "\n";
+    ofs << "BOSS_MAX_HP=" << bossMaxHP_ << "\n";
+    ofs << "BOSS_COLLISION_RADIUS=" << bossCollisionRadius_ << "\n";
+    ofs << "BOSS_BODY_SCALE=" << bossBodyScale_ << "\n";
+    ofs << "BOSS_LEG_SCALE=" << bossLegScale_ << "\n";
+    ofs << "BOSS_Y_OFFSET=" << bossYOffset_ << "\n";
+    ofs << "BOSS_Z_OFFSET=" << bossZOffset_ << "\n";
+    ofs << "BOSS_BODY_ROT_Y=" << bossBodyRotY_ << "\n";
+    ofs << "BOSS_BODY_BOUNCE_RANGE=" << bossBodyBounceRange_ << "\n";
+    ofs << "BOSS_BODY_ROLL_RANGE=" << bossBodyRollRange_ << "\n";
+    ofs << "BOSS_LEG_PIVOT_Y=" << bossLegPivotY_ << "\n";
+    ofs << "BOSS_LEG_PIVOT_Z=" << bossLegPivotZ_ << "\n";
+    ofs << "BOSS_LEG_SWING_SPEED=" << bossLegSwingSpeed_ << "\n";
+    ofs << "BOSS_LEG_SWING_RANGE=" << bossLegSwingRange_ << "\n";
+    ofs << "BOSS_LEG_LIFT_RANGE=" << bossLegLiftRange_ << "\n";
+    for (int p = 0; p < kBossLegPairCount; ++p) {
+        ofs << "BOSS_LEG_PAIR" << p << "_X=" << bossLegPairs_[p].pos.x << "\n";
+        ofs << "BOSS_LEG_PAIR" << p << "_Y=" << bossLegPairs_[p].pos.y << "\n";
+        ofs << "BOSS_LEG_PAIR" << p << "_Z=" << bossLegPairs_[p].pos.z << "\n";
+        ofs << "BOSS_LEG_PAIR" << p << "_ROTY=" << bossLegPairs_[p].rotY << "\n";
+    }
+}
+
+void GamePlayScene::ApplyPreset(int presetIndex) {
+    const int safeIdx = std::clamp(presetIndex, 0, kEffectPresetCount - 1);
+    selectedEffectPreset_ = safeIdx;
+    const EffectPresetData& preset = effectPresets_[safeIdx];
+
+    effectBaseColor_ = preset.baseColor;
+    effectParticleCount_ = preset.particleCount;
+    effectParticleSpeed_ = preset.particleSpeed;
+    effectGravity_ = preset.gravity;
+    cameraShakeIntensity_ = preset.cameraShakeIntensity;
+    cameraShakeTimeMax_ = preset.cameraShakeTimeMax;
+    hitstopTimeMax_ = preset.hitstopTimeMax;
+    useRadialBlur_ = preset.useRadialBlur;
+    maxBlurWidth_ = preset.maxBlurWidth;
+    useImpactFlash_ = preset.useImpactFlash;
+    flashColor_ = preset.flashColor;
 }
 
 

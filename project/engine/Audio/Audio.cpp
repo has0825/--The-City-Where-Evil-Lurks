@@ -11,6 +11,8 @@
 #pragma comment(lib, "mfreadwrite.lib")
 #pragma comment(lib, "mfuuid.lib")
 
+namespace myEngine {
+
 void Audio::Initialize() {
 	HRESULT result;
 
@@ -159,3 +161,5 @@ void Audio::PlayWave(const SoundData& soundData, bool loop, float volume) {
 		return;
 	}
 }
+
+} // namespace myEngine

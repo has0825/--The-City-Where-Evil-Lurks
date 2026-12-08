@@ -357,6 +357,8 @@ ShaderCompile.log
 **/Dumps/
 **/betusiryou/
 project/imgui.ini
+imgui.ini
+*.vsix
 project/run_output.txt
 project/view_siryou*.html
 project/slide.html

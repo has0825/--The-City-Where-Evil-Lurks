@@ -10,6 +10,8 @@
 #include "SrvManager.h"
 #include <sstream>
 
+namespace myEngine {
+
 // stringからwstringへの変換ヘルパー
 static std::wstring ConvertString(const std::string& str) {
     if (str.empty()) return std::wstring();
@@ -24,7 +26,7 @@ TextureManager* TextureManager::GetInstance() {
     return &instance;
 }
 
-void TextureManager::Initialize(ID3D12Device* device, std::string directoryPath) {
+void TextureManager::Initialize(ID3D12Device* device, const std::string& directoryPath) {
     if (device_) {
         return;
     }
@@ -161,7 +163,7 @@ void TextureManager::LoadTexture(const std::string& fileName) {
     }
 
     const DirectX::TexMetadata& metadata = mipImages.GetMetadata();
-    Microsoft::WRL::ComPtr<ID3D12Resource> textureResource = ::CreateTextureResource(device_, metadata);
+    Microsoft::WRL::ComPtr<ID3D12Resource> textureResource = CreateTextureResource(device_, metadata);
 
     if (!textureResource) {
         assert(false && "Failed to create texture resource.");
@@ -172,7 +174,7 @@ void TextureManager::LoadTexture(const std::string& fileName) {
     
     // UploadTextureData が内部で自己完結してアップロード・待機まで行う
     Microsoft::WRL::ComPtr<ID3D12Resource> intermediateResource =
-        ::UploadTextureData(textureResource.Get(), mipImages, device_, nullptr);
+        UploadTextureData(textureResource.Get(), mipImages, device_, nullptr);
 
 
 
@@ -207,3 +209,5 @@ const DirectX::TexMetadata& TextureManager::GetMetaData(const std::string& fileN
     }
     return textureDatas_[fileName].metadata;
 }
+
+} // namespace myEngine

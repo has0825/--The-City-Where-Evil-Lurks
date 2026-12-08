@@ -6,7 +6,11 @@
 #include <fstream>
 #include <map>
 
-// ブレンドモードの定義
+namespace myEngine {
+
+/// <summary>
+/// 描画時に使用するブレンドモード種別。
+/// </summary>
 enum BlendMode {
     kBlendModeNone,       // ブレンドなし
     kBlendModeNormal,     // 通常αブレンド
@@ -17,15 +21,25 @@ enum BlendMode {
     kCountOfBlendMode,    // カウント用
 };
 
-// グラフィックスパイプライン管理クラス
+/// <summary>
+/// 各種シェーダーのコンパイルと RootSignature / PipelineStateObject (PSO) を一括管理するシングルトンクラス。
+/// </summary>
 class GraphicsPipeline {
 public:
+    /// <summary>
+    /// シングルトンインスタンスを取得します。
+    /// </summary>
     static GraphicsPipeline* GetInstance();
 
-    // 初期化
+    /// <summary>
+    /// 全描画パス・コンピュートパス用のルートシグネチャと PSO を生成・初期化します。
+    /// </summary>
     void Initialize(ID3D12Device* device);
 
-    // ゲッター
+    /// <summary>
+    /// 各種描画パス（基本・Object3D・Skybox・NightSky・パーティクル・スキニング・GPUパーティクル・スプライト・ポストエフェクト）用の
+    /// RootSignature および PipelineState を取得します。
+    /// </summary>
     ID3D12RootSignature* GetRootSignature() const { return rootSignature_.Get(); }
     ID3D12PipelineState* GetPipelineState(BlendMode blendMode) const { return pipelineStates_.at(blendMode).Get(); }
 
@@ -48,6 +62,10 @@ public:
 
     // 雲・スモークパーティクル専用（通常アルファブレンド）ゲッター
     ID3D12PipelineState* GetSmokeParticlePipelineState() const { return smokeParticlePipelineState_.Get(); }
+
+    // 邪悪なオーラ専用（FBM+ドメインワーピング：通常ブレンド / 加算グロー）ゲッター
+    ID3D12PipelineState* GetEvilAuraPipelineState() const { return evilAuraPipelineState_.Get(); }
+    ID3D12PipelineState* GetEvilAuraGlowPipelineState() const { return evilAuraGlowPipelineState_.Get(); }
     	ID3D12PipelineState* GetObject3dPipelineState() { return object3dPipelineState_.Get(); }
         ID3D12PipelineState* GetObject3dBlendNormalPipelineState() { return object3dBlendNormalPipelineState_.Get(); }
 	ID3D12RootSignature* GetSkinningRootSignature() { return skinningRootSignature_.Get(); }
@@ -86,7 +104,9 @@ private:
     GraphicsPipeline(const GraphicsPipeline&) = delete;
     GraphicsPipeline& operator=(const GraphicsPipeline&) = delete;
 
-    // シェーダーのコンパイル
+    /// <summary>
+    /// 指定された HLSL ファイルを DXC でコンパイルしてシェーダーバイナリを返します。
+    /// </summary>
     Microsoft::WRL::ComPtr<IDxcBlob> CompileShader(
         const std::wstring& filePath,
         const wchar_t* profile,
@@ -116,6 +136,10 @@ private:
 
     // 雲・スモークパーティクル専用パイプラインステート
     Microsoft::WRL::ComPtr<ID3D12PipelineState> smokeParticlePipelineState_;
+
+    // 邪悪なオーラ専用パイプラインステート（通常α / 加算グロー）
+    Microsoft::WRL::ComPtr<ID3D12PipelineState> evilAuraPipelineState_;
+    Microsoft::WRL::ComPtr<ID3D12PipelineState> evilAuraGlowPipelineState_;
 
     	Microsoft::WRL::ComPtr<ID3D12RootSignature> skinningRootSignature_;
 	Microsoft::WRL::ComPtr<ID3D12PipelineState> skinningPipelineState_;
@@ -150,3 +174,5 @@ private:
 
     std::ofstream logStream_;
 };
+
+} // namespace myEngine

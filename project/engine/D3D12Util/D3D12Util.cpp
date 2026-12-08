@@ -2,6 +2,8 @@
 #include "DirectXCommon.h" // 追加
 #include <cassert>
 
+namespace myEngine {
+
 
 // 外部で定義された関数のプロトタイプ宣言 (ConvertStringはまだmain.cppにあるため)
 std::wstring ConvertString(const std::string& str);
@@ -203,3 +205,5 @@ D3D12_GPU_DESCRIPTOR_HANDLE GetGPUDescriptorHandle(ID3D12DescriptorHeap* descrip
     handleGPU.ptr += (descriptorSize * index);
     return handleGPU;
 }
+
+} // namespace myEngine

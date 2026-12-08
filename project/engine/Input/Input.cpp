@@ -2,11 +2,16 @@
 #include "WinApp.h" // 初期化にWinAppが必要
 #include <cassert>  // assert()用
 #include <cstring>  // memcpy用
+#include <cmath>
+#include <algorithm>
 #include <windows.h> // ★GetAsyncKeyState用に追加
 
-// DirectInputのライブラリをリンク
+// DirectInput / XInput のライブラリをリンク
 #pragma comment(lib, "dinput8.lib")
 #pragma comment(lib, "dxguid.lib")
+#pragma comment(lib, "xinput.lib")
+
+namespace myEngine {
 
 Input* Input::GetInstance() {
     static Input instance;
@@ -74,6 +79,79 @@ void Input::Update() {
     // マウスホイールの更新
     wheelDelta_ = WinApp::GetInstance()->GetWheelDelta();
     WinApp::GetInstance()->ResetWheelDelta();
+
+    // --- コントローラー (XInput) 状態の更新 ---
+    prevPadState_ = padState_;
+    prevLeftTriggerPressed_ = leftTriggerPressed_;
+    prevRightTriggerPressed_ = rightTriggerPressed_;
+    prevLeftStick_ = leftStick_;
+
+    XINPUT_STATE currentPadState{};
+    DWORD dwResult = XInputGetState(0, &currentPadState);
+    if (dwResult == ERROR_SUCCESS) {
+        bool wasConnected = isPadConnected_;
+        isPadConnected_ = true;
+
+        if (isActiveWindow) {
+            padState_ = currentPadState;
+        } else {
+            ZeroMemory(&padState_, sizeof(padState_));
+        }
+
+        // トリガーの正規化 (デッドゾーン適用)
+        auto normalizeTrigger = [](BYTE raw) -> float {
+            if (raw <= XINPUT_GAMEPAD_TRIGGER_THRESHOLD) {
+                return 0.0f;
+            }
+            return std::clamp(
+                static_cast<float>(raw - XINPUT_GAMEPAD_TRIGGER_THRESHOLD) /
+                static_cast<float>(255 - XINPUT_GAMEPAD_TRIGGER_THRESHOLD),
+                0.0f, 1.0f);
+        };
+        leftTrigger_ = normalizeTrigger(padState_.Gamepad.bLeftTrigger);
+        rightTrigger_ = normalizeTrigger(padState_.Gamepad.bRightTrigger);
+        constexpr float kTriggerPressThreshold = 0.35f;
+        leftTriggerPressed_ = (leftTrigger_ >= kTriggerPressThreshold);
+        rightTriggerPressed_ = (rightTrigger_ >= kTriggerPressThreshold);
+
+        // スティックの正規化 (ラジアルデッドゾーン適用)
+        auto normalizeStick = [](SHORT rawX, SHORT rawY, float deadzone) -> Vector2 {
+            float x = static_cast<float>(rawX) / 32767.0f;
+            float y = static_cast<float>(rawY) / 32767.0f;
+            float mag = std::sqrt(x * x + y * y);
+            if (mag <= deadzone) {
+                return { 0.0f, 0.0f };
+            }
+            float clampedMag = (std::min)(mag, 1.0f);
+            float normalizedMag = (clampedMag - deadzone) / (1.0f - deadzone);
+            return { (x / mag) * normalizedMag, (y / mag) * normalizedMag };
+        };
+        constexpr float kLeftDeadzone = static_cast<float>(XINPUT_GAMEPAD_LEFT_THUMB_DEADZONE) / 32767.0f;
+        constexpr float kRightDeadzone = static_cast<float>(XINPUT_GAMEPAD_RIGHT_THUMB_DEADZONE) / 32767.0f;
+        leftStick_ = normalizeStick(padState_.Gamepad.sThumbLX, padState_.Gamepad.sThumbLY, kLeftDeadzone);
+        rightStick_ = normalizeStick(padState_.Gamepad.sThumbRX, padState_.Gamepad.sThumbRY, kRightDeadzone);
+
+        // 接続直後のフレームでの誤トリガー防止
+        if (!wasConnected) {
+            prevPadState_ = padState_;
+            prevLeftTriggerPressed_ = leftTriggerPressed_;
+            prevRightTriggerPressed_ = rightTriggerPressed_;
+            prevLeftStick_ = leftStick_;
+        }
+    } else {
+        isPadConnected_ = false;
+        ZeroMemory(&padState_, sizeof(padState_));
+        ZeroMemory(&prevPadState_, sizeof(prevPadState_));
+        leftTrigger_ = 0.0f;
+        rightTrigger_ = 0.0f;
+        leftTriggerPressed_ = false;
+        prevLeftTriggerPressed_ = false;
+        rightTriggerPressed_ = false;
+        prevRightTriggerPressed_ = false;
+        leftStick_ = { 0.0f, 0.0f };
+        prevLeftStick_ = { 0.0f, 0.0f };
+        rightStick_ = { 0.0f, 0.0f };
+    }
 
     // --- キーボードの入力を取得開始 (制御権の取得) ---
     HRESULT hr = keyboard_->Acquire();
@@ -151,3 +229,49 @@ bool Input::IsMouseReleased(int buttonNumber) {
     }
     return !mouseButtons_[buttonNumber] && prevMouseButtons_[buttonNumber];
 }
+
+// ===========================================
+// ★追加: コントローラー (XInput) 判定
+// ===========================================
+bool Input::IsPadButtonPressed(uint16_t button) const {
+    if (!isPadConnected_) return false;
+    return (padState_.Gamepad.wButtons & button) != 0;
+}
+
+bool Input::IsPadButtonTriggered(uint16_t button) const {
+    if (!isPadConnected_) return false;
+    return ((padState_.Gamepad.wButtons & button) != 0) &&
+           ((prevPadState_.Gamepad.wButtons & button) == 0);
+}
+
+bool Input::IsPadButtonReleased(uint16_t button) const {
+    if (!isPadConnected_) return false;
+    return ((padState_.Gamepad.wButtons & button) == 0) &&
+           ((prevPadState_.Gamepad.wButtons & button) != 0);
+}
+
+bool Input::IsLeftStickLeftTriggered() const {
+    if (!isPadConnected_) return false;
+    constexpr float kThreshold = 0.55f;
+    return (leftStick_.x <= -kThreshold) && (prevLeftStick_.x > -kThreshold);
+}
+
+bool Input::IsLeftStickRightTriggered() const {
+    if (!isPadConnected_) return false;
+    constexpr float kThreshold = 0.55f;
+    return (leftStick_.x >= kThreshold) && (prevLeftStick_.x < kThreshold);
+}
+
+bool Input::IsLeftStickUpTriggered() const {
+    if (!isPadConnected_) return false;
+    constexpr float kThreshold = 0.55f;
+    return (leftStick_.y >= kThreshold) && (prevLeftStick_.y < kThreshold);
+}
+
+bool Input::IsLeftStickDownTriggered() const {
+    if (!isPadConnected_) return false;
+    constexpr float kThreshold = 0.55f;
+    return (leftStick_.y <= -kThreshold) && (prevLeftStick_.y > -kThreshold);
+}
+
+} // namespace myEngine

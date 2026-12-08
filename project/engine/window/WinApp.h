@@ -3,6 +3,11 @@
 #include <cstdint>
 #include <string>
 
+namespace myEngine {
+
+/// <summary>
+/// Win32 ウィンドウの生成・メッセージ処理・マウス入力補助を行うシングルトンクラス。
+/// </summary>
 class WinApp {
 public:
     // ウィンドウサイズ
@@ -10,41 +15,60 @@ public:
     static const int32_t kClientHeight = 720;
 
 public:
-    // シングルトンインスタンスの取得
+    /// <summary>
+    /// シングルトンインスタンスを取得します。
+    /// </summary>
     static WinApp* GetInstance();
 
-    // ウィンドウの初期化
+    /// <summary>
+    /// ウィンドウクラスを登録しウィンドウを生成します。
+    /// </summary>
+    /// <param name="title">ウィンドウタイトル</param>
     void Initialize(const wchar_t* title = L"CG2");
 
-    // 終了処理
+    /// <summary>
+    /// ウィンドウを破棄しシステムタイマー設定を元に戻します。
+    /// </summary>
     void Finalize();
 
-    // メッセージの処理
+    /// <summary>
+    /// 溜まっているウィンドウメッセージを処理します。
+    /// </summary>
+    /// <returns>終了メッセージを受け取った場合は true</returns>
     bool ProcessMessage();
 
-    // ゲッター
+    /// <summary>
+    /// ウィンドウハンドルおよびインスタンスハンドルを取得します。
+    /// </summary>
     HWND GetHwnd() const { return hwnd_; }
     HINSTANCE GetHInstance() const { return wc_.hInstance; }
 
-    // 終了がリクエストされたか
+    /// <summary>
+    /// 終了がリクエストされたかを取得します。
+    /// </summary>
     bool IsEndRequested() const { return endRequest_; }
 
-    // マウスホイール
+    /// <summary>
+    /// マウスホイールの回転量を取得・リセットします。
+    /// </summary>
     int32_t GetWheelDelta() const { return wheelDelta_; }
     void ResetWheelDelta() { wheelDelta_ = 0; }
 
-    // マウスカーソルの表示・非表示制御
+    /// <summary>
+    /// マウスカーソルの表示状態を設定・取得します。
+    /// </summary>
     void SetCursorVisible(bool visible);
     bool IsCursorVisible() const { return cursorVisible_; }
 
 private:
-    // シングルトンパターンのためのプライベートコンストラクタなど
     WinApp() = default;
     ~WinApp() = default;
     WinApp(const WinApp&) = delete;
     const WinApp& operator=(const WinApp&) = delete;
 
-    // ウィンドウプロシージャ
+    /// <summary>
+    /// ウィンドウプロシージャ。各種ウィンドウメッセージを処理します。
+    /// </summary>
     static LRESULT CALLBACK WindowProc(HWND hwnd, UINT msg, WPARAM wparam, LPARAM lparam);
 
 private:
@@ -55,3 +79,5 @@ private:
     int32_t wheelDelta_ = 0;
     bool cursorVisible_ = true;
 };
+
+} // namespace myEngine

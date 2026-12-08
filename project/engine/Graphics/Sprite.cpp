@@ -1,6 +1,11 @@
 #include "Sprite.h"
 #include "MathUtil.h"
+#include <algorithm>
+#include <cmath>
+#include <numbers>
 #include "DirectXCommon.h"
+
+namespace myEngine {
 
 // ★ rawポインタから unique_ptr を返す形に変更
 std::unique_ptr<Sprite> Sprite::Create(const std::string& textureName, Vector2 position) {
@@ -124,4 +129,76 @@ void Sprite::SetColor(const Vector4& color) {
     if (materialData_) {
         materialData_->color = color;
     }
-}
+}
+
+void Sprite::DrawCentered(ID3D12GraphicsCommandList* commandList, const Matrix4x4& viewProjection, float cx, float cy, float width, float height, float rotZ, const Vector4& color) {
+    constexpr float kMinDrawDimension = 0.1f;
+    constexpr float kMinDrawAlpha = 0.001f;
+    if (width <= kMinDrawDimension || height <= kMinDrawDimension || color.w <= kMinDrawAlpha) {
+        return;
+    }
+
+    const float sx = width;
+    const float sy = -height; // 正射影(+Y上)での上下反転補正
+    const float cosR = std::cos(rotZ);
+    const float sinR = std::sin(rotZ);
+    transform.scale = { sx, sy, 1.0f };
+    transform.rotate = { 0.0f, 0.0f, rotZ };
+    transform.translate = {
+        cx - (0.5f * sx * cosR + 0.5f * sy * sinR),
+        cy - (-0.5f * sx * sinR + 0.5f * sy * cosR),
+        0.0f
+    };
+    SetColor(color);
+    Draw(commandList, viewProjection);
+}
+
+void Sprite::DrawAnimatedRtPrompt(
+    ID3D12GraphicsCommandList* commandList,
+    const Matrix4x4& viewProjection,
+    Sprite* iconSprite,
+    Sprite* rippleSprite,
+    float cx,
+    float cy,
+    float animTime,
+    float alpha,
+    float rtValue,
+    bool isRtDown,
+    float iconWidth,
+    float iconHeight) {
+    if (!iconSprite || alpha <= 0.001f) {
+        return;
+    }
+
+    constexpr float kDemoCycleSec = 1.20f;
+    constexpr float kDemoPressDurationSec = 0.28f;
+    constexpr float kTriggerThreshold = 0.05f;
+    constexpr float kDemoPressScale = 0.85f;
+    constexpr float kPressOffsetY = -4.5f;
+    constexpr float kPressShrinkRatio = 0.07f;
+    constexpr float kRippleMinSize = 24.0f;
+    constexpr float kRippleMaxSize = 76.0f;
+    constexpr float kRippleBaseAlpha = 0.82f;
+
+    const float demoCycle = std::fmod(animTime, kDemoCycleSec);
+    const bool demoPressing = (demoCycle < kDemoPressDurationSec);
+    const float pressAmt = (isRtDown || rtValue > kTriggerThreshold)
+        ? (std::max)(rtValue, isRtDown ? 1.0f : 0.0f)
+        : (demoPressing ? std::sin((demoCycle / kDemoPressDurationSec) * std::numbers::pi_v<float>) * kDemoPressScale : 0.0f);
+
+    const float dy = kPressOffsetY * pressAmt;
+    const float sc = 1.0f - kPressShrinkRatio * pressAmt;
+    const Vector4 rtCol = isRtDown
+        ? Vector4{ 1.0f, 0.36f, 0.22f, alpha }
+        : Vector4{ std::lerp(0.90f, 1.0f, pressAmt), std::lerp(0.95f, 0.72f, pressAmt), std::lerp(1.0f, 0.30f, pressAmt), alpha };
+
+    if (rippleSprite && demoPressing) {
+        const float ripT = demoCycle / kDemoPressDurationSec;
+        const float ripSize = std::lerp(kRippleMinSize, kRippleMaxSize, ripT);
+        rippleSprite->DrawCentered(commandList, viewProjection, cx, cy + dy, ripSize, ripSize, 0.0f,
+            { 1.0f, 0.52f, 0.20f, (1.0f - ripT) * kRippleBaseAlpha * alpha });
+    }
+    iconSprite->DrawCentered(commandList, viewProjection, cx, cy + dy, iconWidth * sc, iconHeight * sc, 0.0f, rtCol);
+}
+
+} // namespace myEngine

@@ -1,4 +1,4 @@
-﻿#include "DirectXCommon.h"
+#include "DirectXCommon.h"
 #include "WinApp.h"
 #include "D3D12Util.h" 
 #include <cassert>
@@ -10,6 +10,8 @@
 #pragma comment(lib, "d3d12.lib")
 #pragma comment(lib, "dxgi.lib")
 #pragma comment(lib, "dxguid.lib")
+
+namespace myEngine {
 
 // main.cppで定義されている関数のプロトタイプ宣言
 std::string ConvertString(const std::wstring& str);
@@ -331,3 +333,5 @@ void DirectXCommon::UpdateFixFPS() {
     // 次回フレームの基準時間を更新
     referenceTime_ = std::chrono::steady_clock::now();
 }
+
+} // namespace myEngine

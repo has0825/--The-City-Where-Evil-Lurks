@@ -2,6 +2,8 @@
 #include "LoadingScreen.h"
 #include <cassert>
 
+namespace myEngine {
+
 SceneManager* SceneManager::GetInstance() {
     static SceneManager instance;
     return &instance;
@@ -163,3 +165,5 @@ void SceneManager::ClearPreviousScene() {
         previousScene_.reset();
     }
 }
+
+} // namespace myEngine

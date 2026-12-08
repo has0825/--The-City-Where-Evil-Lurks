@@ -1,4 +1,4 @@
-﻿#pragma once
+#pragma once
 #include "BaseScene.h"
 #include "DirectXCommon.h"
 #include "Input.h"
@@ -15,31 +15,44 @@
 #include "Sprite.h"
 #include "PostProcess.h"
 #include <memory>
+#include <array>
 #include <wrl.h>
 #include <windows.h>
 #include "ParticleManager.h"
 
+/// <summary>
+/// CPU 側で管理するパーティクル1粒分の状態構造体。
+/// </summary>
 struct Particle {
-    EulerTransform transform;
-    Vector3 velocity;
-    Vector4 color;
+    myEngine::EulerTransform transform;
+    myEngine::Vector3 velocity;
+    myEngine::Vector4 color;
     float lifeTime;
     float currentTime;
-    Matrix4x4 uvTransform;
+    myEngine::Matrix4x4 uvTransform;
 };
 
+/// <summary>
+/// GPU インスタンシング描画用にシェーダへ転送するパーティクル1粒分の行列・色構造体。
+/// </summary>
 struct ParticleForGPU {
-    Matrix4x4 WVP;
-    Matrix4x4 World;
-    Vector4 color;
-    Matrix4x4 uvTransform;
+    myEngine::Matrix4x4 WVP;
+    myEngine::Matrix4x4 World;
+    myEngine::Vector4 color;
+    myEngine::Matrix4x4 uvTransform;
 };
 
+/// <summary>
+/// カメラのワールド座標をシェーダへ渡す定数バッファ構造体。
+/// </summary>
 struct CameraDataCB {
-    Vector3 worldPosition;
+    myEngine::Vector3 worldPosition;
     float padding;
 };
 
+/// <summary>
+/// パーティクルエフェクトの挙動種別。
+/// </summary>
 enum ParticleType {
     kTypeExplosion,
     kTypeFountain,
@@ -52,68 +65,158 @@ enum ParticleType {
     kTypeStardust
 };
 
+/// <summary>
+/// ゲームプレイシーン内のカメラ・自機操作モード。
+/// </summary>
 enum class SceneMode {
     kMouse,
     kCamera,
     kFighter
 };
 
+/// <summary>
+/// 自機が発射する弾1発分の位置・速度・寿命を保持する構造体。
+/// </summary>
 struct Bullet {
-    Vector3 position;
-    Vector3 velocity;
+    myEngine::Vector3 position;
+    myEngine::Vector3 velocity;
     float lifeTime;
     float currentTime;
 };
 
-class GamePlayScene : public BaseScene {
+/// <summary>
+/// レールシューティング本編・ボス戦・各種エフェクトデモ・外部パラメータ連携を統括するメインゲームシーンクラス。
+/// </summary>
+class GamePlayScene : public myEngine::BaseScene {
 public:
+    /// <summary>
+    /// シーンの初期化・終了・更新・描画を行います。
+    /// </summary>
     void Initialize() override;
     void Finalize() override;
     void Update() override;
     void Draw() override;
-    
-    // タイトル背景モードの設定・取得
+
+    /// <summary>
+    /// タイトル背景モードの設定・取得および遷移時のブースト演出を開始します。
+    /// </summary>
     void SetTitleMode(bool isTitle) { isTitleMode_ = isTitle; }
     bool IsTitleMode() const { return isTitleMode_; }
     void TriggerTitleTransitionBoost();
 
+    /// <summary>
+    /// ロード遷移演出で機体が重なるためのターゲット変換情報を取得します。
+    /// </summary>
     bool GetTransitionPlayerTarget(
-        Matrix4x4& outFighterWorld,
-        Matrix4x4& outViewProj,
-        Vector3& outCamPos,
-        Vector3& outCamForward,
-        Vector3& outCamUp,
-        Vector3& outFighterPos) const override;
+        myEngine::Matrix4x4& outFighterWorld,
+        myEngine::Matrix4x4& outViewProj,
+        myEngine::Vector3& outCamPos,
+        myEngine::Vector3& outCamForward,
+        myEngine::Vector3& outCamUp,
+        myEngine::Vector3& outFighterPos) const override;
 
-    // 音声再生ラッパー
-    void PlaySE(const SoundData& soundData, bool loop = false, float volume = 1.0f);
-    
-    // デモシーン用メソッド
+    /// <summary>
+    /// Audio クラスの音声再生を呼び出すラッパー関数です。
+    /// </summary>
+    void PlaySE(const myEngine::SoundData& soundData, bool loop = false, float volume = 1.0f);
+
+    /// <summary>
+    /// ヒットエフェクトショーケース（デモモード）の更新・描画・発射・プリセット適用を行います。
+    /// </summary>
     void UpdateDemo(float deltaTime);
     void DrawDemo();
-    void EmitHitEffect(const Vector3& pos);
+    void EmitHitEffect(const myEngine::Vector3& pos);
     void ApplyPreset(int presetIndex);
 
 private:
-    Particle MakeNewParticle(int type, const Vector3& emitterPos);
+    /// <summary>
+    /// ヒットエフェクトプリセット1件分のデータ構造体（データドリブン＆外部ファイル連携用）。
+    /// </summary>
+    struct EffectPresetData {
+        myEngine::Vector3 baseColor = { 1.0f, 0.6f, 0.1f };
+        int particleCount = 60;
+        float particleSpeed = 15.0f;
+        float gravity = 0.0f;
+        float cameraShakeIntensity = 1.5f;
+        float cameraShakeTimeMax = 0.30f;
+        float hitstopTimeMax = 0.08f;
+        bool useRadialBlur = true;
+        float maxBlurWidth = 0.04f;
+        bool useImpactFlash = true;
+        myEngine::Vector4 flashColor = { 1.0f, 1.0f, 1.0f, 1.0f };
+    };
+
+    /// <summary>
+    /// ボスの左右対称な脚ペア1組分の配置設定構造体。
+    /// </summary>
+    struct BossLegPairConfig {
+        myEngine::Vector3 pos = { 0.0f, 0.0f, 0.0f };
+        float rotY = 0.0f;
+    };
+
+    static constexpr int kEffectPresetCount = 10;
+    static constexpr int kBossAreaCount = 3;
+    static constexpr int kBossLegPairCount = 4;
+    static constexpr float kBossAreaUvX[kBossAreaCount] = { 0.16f, 0.5f, 0.84f };
+    static constexpr float kBossAreaWorldX[kBossAreaCount] = { -30.0f, 0.0f, 30.0f };
+    static constexpr float kBossBaseZOffset = 169.0f;
+    static constexpr float kBossApproachZOffset = 65.0f;
+    static constexpr float kFighterHeightOffset = 17.0f;
+
+    /// <summary>
+    /// ポストプロセスをバックバッファへ適用してフルスクリーン描画します。
+    /// </summary>
+    void ApplyPostProcess(ID3D12GraphicsCommandList* commandList);
+
+    /// <summary>
+    /// リプレイCSV録画を開始し、ヘッダー行を書き出します。
+    /// </summary>
+    void StartReplayRecording();
+
+    /// <summary>
+    /// エフェクトプリセットのデフォルトテーブルを初期化します。
+    /// </summary>
+    void InitializeDefaultEffectPresets();
+
+    /// <summary>
+    /// 外部ファイルからエフェクトプリセットを読み込みます。
+    /// </summary>
+    void LoadEffectPresetsFromFile(const std::string& filePath = "Resources/effect_presets.txt");
+
+    /// <summary>
+    /// 現在のエフェクトプリセット一覧を外部ファイルへ保存します。
+    /// </summary>
+    void SaveEffectPresetsToFile(const std::string& filePath = "Resources/effect_presets.txt") const;
+
+    /// <summary>
+    /// 外部ファイルからゲームバランス・ボス調整パラメータを読み込みます。
+    /// </summary>
+    void LoadGameParamsFromFile(const std::string& filePath = "Resources/game_params.txt");
+
+    /// <summary>
+    /// 現在のゲームバランス・ボス調整パラメータを外部ファイルへ保存します。
+    /// </summary>
+    void SaveGameParamsToFile(const std::string& filePath = "Resources/game_params.txt") const;
+
+    std::array<EffectPresetData, kEffectPresetCount> effectPresets_{};
 
 private:
-    DirectXCommon* dxCommon_ = nullptr;
-    Input* input_ = nullptr;
+    myEngine::DirectXCommon* dxCommon_ = nullptr;
+    myEngine::Input* input_ = nullptr;
 
-    std::unique_ptr<Audio> audio_;
-    GraphicsPipeline* graphicsPipeline_ = nullptr;
+    std::unique_ptr<myEngine::Audio> audio_;
+    myEngine::GraphicsPipeline* graphicsPipeline_ = nullptr;
     Microsoft::WRL::ComPtr<ID3D12DescriptorHeap> srvDescriptorHeap_;
 
-    std::unique_ptr<Camera> camera_;
-    std::unique_ptr<Model> particleModel_;
-    std::unique_ptr<Model> ringModel_;
-    std::unique_ptr<Model> cylinderModel_;
+    std::unique_ptr<myEngine::Camera> camera_;
+    std::unique_ptr<myEngine::Model> particleModel_;
+    std::unique_ptr<myEngine::Model> ringModel_;
+    std::unique_ptr<myEngine::Model> cylinderModel_;
 
-    std::unique_ptr<Model> playerModel_;
-    std::unique_ptr<Model> fighterModel_;
-    std::unique_ptr<Model> enemyModel_;
-    std::unique_ptr<Skybox> skybox_;
+    std::unique_ptr<myEngine::Model> playerModel_;
+    std::unique_ptr<myEngine::Model> fighterModel_;
+    std::unique_ptr<myEngine::Model> enemyModel_;
+    std::unique_ptr<myEngine::Skybox> skybox_;
 
     std::mt19937 randomEngine_;
     std::vector<Particle> particles_;
@@ -143,18 +246,21 @@ private:
     Microsoft::WRL::ComPtr<ID3D12Resource> aimingInstancingResource_;
     ParticleForGPU* aimingInstancingData_ = nullptr;
     
+    /// <summary>
+    /// 照準レティクル用の軽量マテリアル定数バッファ構造体。
+    /// </summary>
     struct Material {
-        Vector4 color;
-        Matrix4x4 uvTransform;
+        myEngine::Vector4 color;
+        myEngine::Matrix4x4 uvTransform;
     };
     Microsoft::WRL::ComPtr<ID3D12Resource> reticleMaterialResource_;
     Material* reticleMaterialData_ = nullptr;
 
     Microsoft::WRL::ComPtr<ID3D12Resource> transformResource_;
-    TransformationMatrix* transformData_ = nullptr;
+    myEngine::TransformationMatrix* transformData_ = nullptr;
 
     Microsoft::WRL::ComPtr<ID3D12Resource> directionalLightResource_;
-    DirectionalLight* directionalLightData_ = nullptr;
+    myEngine::DirectionalLight* directionalLightData_ = nullptr;
 
     Microsoft::WRL::ComPtr<ID3D12Resource> cameraResource_;
     CameraDataCB* cameraDataCB_ = nullptr;
@@ -166,18 +272,18 @@ private:
     UINT descriptorSizeSRV_ = 0;
 
     int currentEffect_ = kTypeExplosion;
-    Vector3 emitterPos_ = { 0.0f, 0.0f, 0.0f };
+    myEngine::Vector3 emitterPos_ = { 0.0f, 0.0f, 0.0f };
     bool useGravity_ = false;
     bool useAdditiveBlend_ = true;
 
-    SoundData bgmData_;
-    SoundData jumpSE_;
+    myEngine::SoundData bgmData_;
+    myEngine::SoundData jumpSE_;
 
     SceneMode sceneMode_ = SceneMode::kFighter;
     SceneMode preDebugSceneMode_ = SceneMode::kFighter;
     float modelEnvCoefficient_ = 1.0f;
     float mouseSensitivity_ = 0.005f;
-    Vector2 spritePos_ = { 0.0f, 0.0f };
+    myEngine::Vector2 spritePos_ = { 0.0f, 0.0f };
 
     bool showSimpleSkin_ = false;
     bool showAnimatedCube_ = false;
@@ -187,30 +293,30 @@ private:
     bool showEnemies_ = true;
 
     // simpleSkin
-    AdvAnim::AnimatedModel cubeModel_;
-    AdvAnim::Animation cubeAnimation_;
-    AdvAnim::Skeleton cubeSkeleton_;
-    AdvAnim::SkinCluster cubeSkinCluster_;
+    myEngine::AdvAnim::AnimatedModel cubeModel_;
+    myEngine::AdvAnim::Animation cubeAnimation_;
+    myEngine::AdvAnim::Skeleton cubeSkeleton_;
+    myEngine::AdvAnim::SkinCluster cubeSkinCluster_;
     float cubeAnimationTime_ = 0.0f;
-    std::unique_ptr<Model> cubeRenderModel_;
+    std::unique_ptr<myEngine::Model> cubeRenderModel_;
     Microsoft::WRL::ComPtr<ID3D12Resource> cubeTransformResource_;
-    TransformationMatrix* cubeTransformData_ = nullptr;
+    myEngine::TransformationMatrix* cubeTransformData_ = nullptr;
 
     // AnimatedCube
-    AdvAnim::AnimatedModel animatedCubeModel_;
-    AdvAnim::Animation animatedCubeAnimation_;
-    AdvAnim::Skeleton animatedCubeSkeleton_;
+    myEngine::AdvAnim::AnimatedModel animatedCubeModel_;
+    myEngine::AdvAnim::Animation animatedCubeAnimation_;
+    myEngine::AdvAnim::Skeleton animatedCubeSkeleton_;
     float animatedCubeAnimationTime_ = 0.0f;
-    std::unique_ptr<Model> animatedCubeRenderModel_;
+    std::unique_ptr<myEngine::Model> animatedCubeRenderModel_;
     Microsoft::WRL::ComPtr<ID3D12Resource> animatedCubeTransformResource_;
-    TransformationMatrix* animatedCubeTransformData_ = nullptr;
+    myEngine::TransformationMatrix* animatedCubeTransformData_ = nullptr;
 
     // デバッグ描画用
-    std::unique_ptr<Model> debugSphereModel_;
-    std::unique_ptr<Model> debugBoxModel_;
+    std::unique_ptr<myEngine::Model> debugSphereModel_;
+    std::unique_ptr<myEngine::Model> debugBoxModel_;
     static const uint32_t kMaxDebugInstances = 128;
     Microsoft::WRL::ComPtr<ID3D12Resource> debugTransformResources_[kMaxDebugInstances];
-    TransformationMatrix* debugTransformData_[kMaxDebugInstances] = { nullptr };
+    myEngine::TransformationMatrix* debugTransformData_[kMaxDebugInstances] = { nullptr };
     uint32_t debugTransformIndex_ = 0;
     
     // ポストプロセスの種類
@@ -227,6 +333,9 @@ private:
     };
     PostProcessType activePostProcess_ = kNone;
 
+    /// <summary>
+    /// ビネットポストプロセス用パラメータの定数バッファ構造体。
+    /// </summary>
     struct VignetteParameter {
         float scale;
         float power;
@@ -234,27 +343,39 @@ private:
     Microsoft::WRL::ComPtr<ID3D12Resource> vignetteParamResource_;
     VignetteParameter* vignetteParamData_ = nullptr;
 
+    /// <summary>
+    /// ボックスフィルタポストプロセス用パラメータの定数バッファ構造体。
+    /// </summary>
     struct BoxFilterParameter {
         int32_t kernelSize;
     };
     Microsoft::WRL::ComPtr<ID3D12Resource> boxFilterParamResource_;
     BoxFilterParameter* boxFilterParamData_ = nullptr;
 
+    /// <summary>
+    /// ラジアルブラーポストプロセス用パラメータの定数バッファ構造体。
+    /// </summary>
     struct RadialBlurParameter {
-        Vector2 center;
+        myEngine::Vector2 center;
         float blurWidth;
     };
     Microsoft::WRL::ComPtr<ID3D12Resource> radialBlurParamResource_;
     RadialBlurParameter* radialBlurParamData_ = nullptr;
 
+    /// <summary>
+    /// ディゾルブポストプロセス用パラメータの定数バッファ構造体。
+    /// </summary>
     struct DissolveParameter {
         float threshold;
-        Vector3 edgeColor;
+        myEngine::Vector3 edgeColor;
         float edgeRange;
     };
     Microsoft::WRL::ComPtr<ID3D12Resource> dissolveParamResource_;
     DissolveParameter* dissolveParamData_ = nullptr;
-    
+
+    /// <summary>
+    /// ランダムノイズポストプロセス用パラメータの定数バッファ構造体。
+    /// </summary>
     struct RandomParameter {
         float time;
         float noiseScale;
@@ -282,11 +403,13 @@ private:
     Microsoft::WRL::ComPtr<ID3D12Resource> noise1Resource_;
     Microsoft::WRL::ComPtr<ID3D12Resource> noise1IntermediateResource_;
 
-    std::unique_ptr<GpuParticleManager> gpuParticleManager_;
-    std::unique_ptr<PostProcess> postProcess_;
+    std::unique_ptr<myEngine::GpuParticleManager> gpuParticleManager_;
+    std::unique_ptr<myEngine::PostProcess> postProcess_;
     uint32_t depthSrvIndex_ = 0;
 
-    // フォーメーションの種類
+    /// <summary>
+    /// 敵小隊のフォーメーション配置種別。
+    /// </summary>
     enum class FormationType {
         kVShape,    // V字
         kCircle,    // 円形（丸）
@@ -295,27 +418,35 @@ private:
         kCount
     };
 
-    // 敵小隊（グループ）管理用
+    /// <summary>
+    /// 敵小隊（グループ）の基準位置と隊形を保持する構造体。
+    /// </summary>
     struct EnemyGroup {
         FormationType formation;
         float centerX; // 小隊の中心（レール左右方向の相対値）
         float centerY; // 小隊の中心（レール上方向の相対値）
-        float centerZ; // 小隊の中心Z（聲潄互換性のため残留）
+        float centerZ; // 小隊の中心Z（互換性のため残留）
         float centerRailProgress; // レール累積距離基準の小隊中心位置
     };
     static const int kNumGroups = 2;       // 総グループ数
     static const int kEnemiesPerGroup = 5; // 1グループあたりの敵数
 
+    /// <summary>
+    /// OBB / AABB 当たり判定用のボックスコライダー構造体。
+    /// </summary>
     struct BoxCollider {
         bool hasCollider = false;
-        Vector3 center = { 0.0f, 0.0f, 0.0f }; // ローカル座標での中心オフセット
-        Vector3 size = { 2.0f, 2.0f, 2.0f };   // コライダーサイズ (Blender側でのサイズ)
+        myEngine::Vector3 center = { 0.0f, 0.0f, 0.0f }; // ローカル座標での中心オフセット
+        myEngine::Vector3 size = { 2.0f, 2.0f, 2.0f };   // コライダーサイズ (Blender側でのサイズ)
     };
 
+    /// <summary>
+    /// 雑魚敵1体分のステータス・位置・AI状態・フォーメーション情報を保持する構造体。
+    /// </summary>
     struct Enemy {
-        Vector3 position = { 0.0f, 0.0f, 0.0f };
-        Vector3 scale = { 1.0f, 1.0f, 1.0f };
-        Vector3 rotate = { 0.0f, 0.0f, 0.0f };
+        myEngine::Vector3 position = { 0.0f, 0.0f, 0.0f };
+        myEngine::Vector3 scale = { 1.0f, 1.0f, 1.0f };
+        myEngine::Vector3 rotate = { 0.0f, 0.0f, 0.0f };
         bool isAlive = false;
         float radius = 0.0f;
         float hp = 0.0f;
@@ -325,7 +456,7 @@ private:
         // フォーメーション管理用メンバ
         int groupIndex = 0;      // 所属グループ (0~2)
         int memberIndex = 0;     // グループ内インデックス (0~4)
-        Vector3 localOffset = { 0.0f, 0.0f, 0.0f };
+        myEngine::Vector3 localOffset = { 0.0f, 0.0f, 0.0f };
 
         // ── 追加：敵の自律移動・特攻用のメンバ ──
         enum class State {
@@ -336,12 +467,12 @@ private:
         };
         State state = State::kSideWait;
         float stateTimer = 0.0f;     // 状態切り替え用のタイマー
-        Vector3 wanderAnchor = { 0.0f, 0.0f, 0.0f };
-        Vector3 diveDirection = { 0.0f, 0.0f, 0.0f };
+        myEngine::Vector3 wanderAnchor = { 0.0f, 0.0f, 0.0f };
+        myEngine::Vector3 diveDirection = { 0.0f, 0.0f, 0.0f };
         float wanderPhase = 0.0f;    // ふわふわした動きを作るための位相値
         float speed = 0.0f;          // 移動速度
         float relativeZ = 120.0f;    // 追加：プレイヤーとの相対Z距離をキープするため
-        Vector3 appearStartPos = { 0.0f, 0.0f, 0.0f };      // 追加：出現合流開始時の初期位置を記憶するため
+        myEngine::Vector3 appearStartPos = { 0.0f, 0.0f, 0.0f };      // 追加：出現合流開始時の初期位置を記憶するため
         // レール空間ベースの位置管理用フィールド
         float railProgress = 0.0f;          // レール上の累積距離（出現判定・積算用）
         float wanderAnchorRailProgress = 0.0f; // wanderAnchorのレール累積距離
@@ -352,24 +483,29 @@ private:
     std::vector<Enemy> enemies_;
     EnemyGroup enemyGroups_[kNumGroups];
     Microsoft::WRL::ComPtr<ID3D12Resource> enemyTransformResources_[kMaxEnemies];
-    TransformationMatrix* enemyTransformData_[kMaxEnemies] = { nullptr };
+    myEngine::TransformationMatrix* enemyTransformData_[kMaxEnemies] = { nullptr };
     int activeGroupIndex_ = 0; // 追加：現在出現中のアクティブなグループインデックス
 
-    // フォーメーション関連ヘルパー関数
+    /// <summary>
+    /// 指定された敵グループに現在のフォーメーション配置を適用し、または前方に再出現させます。
+    /// </summary>
     void ApplyGroupFormation(int groupIndex);
     void RespawnEnemyGroup(int groupIndex, float playerZ);
 
-    std::unique_ptr<ParticleManager> particleManager_;
+    std::unique_ptr<myEngine::ParticleManager> particleManager_;
 
+    /// <summary>
+    /// 背景ビル1棟分の配置・階層・破壊物理・描画最適化用キャッシュを保持する構造体。
+    /// </summary>
     struct Building {
-        Vector3 position = { 0.0f, 0.0f, 0.0f };
-        Vector3 scale = { 1.0f, 1.0f, 1.0f };
-        Vector3 rotate = { 0.0f, 0.0f, 0.0f };
+        myEngine::Vector3 position = { 0.0f, 0.0f, 0.0f };
+        myEngine::Vector3 scale = { 1.0f, 1.0f, 1.0f };
+        myEngine::Vector3 rotate = { 0.0f, 0.0f, 0.0f };
         int floors = 0; // 階数
         bool isDestroyed = false;          // 破壊中フラグ
         BoxCollider collider;
-        Vector3 velocity = { 0.0f, 0.0f, 0.0f };     // 吹き飛び速度
-        Vector3 rotationSpeed = { 0.0f, 0.0f, 0.0f }; // 回転速度
+        myEngine::Vector3 velocity = { 0.0f, 0.0f, 0.0f };     // 吹き飛び速度
+        myEngine::Vector3 rotationSpeed = { 0.0f, 0.0f, 0.0f }; // 回転速度
         float destroyTimer = 0.0f;         // 破壊経過タイマー
         float originalX = 0.0f;            // 初期X位置の記憶
         float originalY = -20.0f;          // 初期Y位置(底面)の記憶
@@ -378,62 +514,65 @@ private:
         int cbCount = 0;                   // 使用するCBバッファ数 (近距離はfloors個、遠距離/ダミーは1個)
         bool isNearCourseColumn = false;   // コース中央および隣接列(±45m, ±85m)のビルフラグ(詳細描画対象)
         float railProgress = -1.0f;        // レール上の累積進行度（オブジェクトプール管理用）
-        std::vector<Matrix4x4> cachedDetailWorldMatrices;
-        Matrix4x4 cachedIntegratedWorldMatrix = MakeIdentity4x4();
+        std::vector<myEngine::Matrix4x4> cachedDetailWorldMatrices;
+        myEngine::Matrix4x4 cachedIntegratedWorldMatrix = myEngine::MakeIdentity4x4();
         bool isWorldMatrixCached = false;
     };
     static const int kMaxBuildings = 8000;
     static const int kMaxBuildingCBs = 30000;
     std::vector<Building> buildings_;
-    std::unique_ptr<Model> buildingModel_;
+    std::unique_ptr<myEngine::Model> buildingModel_;
     Microsoft::WRL::ComPtr<ID3D12Resource> buildingTransformBufferResource_;
     Microsoft::WRL::ComPtr<ID3D12Resource> buildingTransformResources_[kMaxBuildingCBs];
-    TransformationMatrix* buildingTransformData_[kMaxBuildingCBs] = { nullptr };
+    myEngine::TransformationMatrix* buildingTransformData_[kMaxBuildingCBs] = { nullptr };
 
     // GPUParticle 破片バースト放出用 (Draw()内の設定済みディスクリプタヒープ上で安全にDispatchするためキューイング)
     bool triggerDebrisEmit_ = false;
-    Vector3 debrisEmitPos_ = { 0.0f, 0.0f, 0.0f };
+    myEngine::Vector3 debrisEmitPos_ = { 0.0f, 0.0f, 0.0f };
     uint32_t debrisEmitCount_ = 30000;
 
     // 床(Plane)用
-    std::unique_ptr<Model> floorModel_;
+    std::unique_ptr<myEngine::Model> floorModel_;
     static const int kNumFloors = 4000; // scene_layout.txt から読み込む床タイルの最大保持バッファ数
     int numLoadedFloors_ = 0;           // 実際に scene_layout.txt からインポートされた床タイルの個数
-    Vector3 floorPositions_[kNumFloors];
-    Vector3 floorRotations_[kNumFloors];
+    myEngine::Vector3 floorPositions_[kNumFloors];
+    myEngine::Vector3 floorRotations_[kNumFloors];
     int floorLanes_[kNumFloors];
     int floorIsJuziro_[kNumFloors] = { 0 };
     float floorProgresses_[kNumFloors];
     Microsoft::WRL::ComPtr<ID3D12Resource> floorTransformBufferResource_;
     Microsoft::WRL::ComPtr<ID3D12Resource> floorTransformResources_[kNumFloors];
-    TransformationMatrix* floorTransformData_[kNumFloors] = { nullptr };
-    std::vector<Matrix4x4> floorWorldMatrices_;
+    myEngine::TransformationMatrix* floorTransformData_[kNumFloors] = { nullptr };
+    std::vector<myEngine::Matrix4x4> floorWorldMatrices_;
     bool floorWorldMatricesInitialized_ = false;
 
     // 広域地面ベース (Ground Base Plane) 用
     Microsoft::WRL::ComPtr<ID3D12Resource> groundBaseTransformResource_;
-    TransformationMatrix* groundBaseTransformData_ = nullptr;
+    myEngine::TransformationMatrix* groundBaseTransformData_ = nullptr;
 
     // 街灯 (Street Lamp) & 夜ステージ用ライトバッファ
     static constexpr int kMaxStreetLamps = 8000;
+    /// <summary>
+    /// 街灯オブジェクト1本分の配置と吹き飛び物理状態を保持する構造体。
+    /// </summary>
     struct StreetLampInstance {
-        Vector3 position;
-        Vector3 lightPos;
-        Vector3 velocity = { 0.0f, 0.0f, 0.0f };
-        Vector3 rotation = { 0.0f, 0.0f, 0.0f };
-        Vector3 angVel   = { 0.0f, 0.0f, 0.0f };
+        myEngine::Vector3 position;
+        myEngine::Vector3 lightPos;
+        myEngine::Vector3 velocity = { 0.0f, 0.0f, 0.0f };
+        myEngine::Vector3 rotation = { 0.0f, 0.0f, 0.0f };
+        myEngine::Vector3 angVel   = { 0.0f, 0.0f, 0.0f };
         bool isBlown = false;
         bool isGone  = false;
     };
-    std::unique_ptr<Model> streetLampModel_;
-    std::unique_ptr<Model> streetLampLodModel_;
+    std::unique_ptr<myEngine::Model> streetLampModel_;
+    std::unique_ptr<myEngine::Model> streetLampLodModel_;
     std::vector<StreetLampInstance> streetLamps_;
     Microsoft::WRL::ComPtr<ID3D12Resource> streetLampTransformBufferResource_;
-    TransformationMatrix* streetLampTransformData_[kMaxStreetLamps] = { nullptr };
+    myEngine::TransformationMatrix* streetLampTransformData_[kMaxStreetLamps] = { nullptr };
     Microsoft::WRL::ComPtr<ID3D12Resource> buildingLightResource_;
-    DirectionalLight* buildingLightData_ = nullptr;
+    myEngine::DirectionalLight* buildingLightData_ = nullptr;
     Microsoft::WRL::ComPtr<ID3D12Resource> streetLampLightResource_;
-    DirectionalLight* streetLampLightData_ = nullptr;
+    myEngine::DirectionalLight* streetLampLightData_ = nullptr;
 
     // 床・ビル用の追加定数
     static constexpr float kFloorSizeZ = 100.0f;
@@ -474,14 +613,16 @@ private:
     static constexpr float kDiveCollisionZBuffer = 3.0f;
 
     // 天球(SkyDome)用
-    std::unique_ptr<Model> skydomeModel_;                          // 天球モデル
+    std::unique_ptr<myEngine::Model> skydomeModel_;                          // 天球モデル
     Microsoft::WRL::ComPtr<ID3D12Resource> skydomeTransformRes_;   // 変換行列バッファ
-    TransformationMatrix* skydomeTransformData_ = nullptr;         // 変換行列マップポインタ
+    myEngine::TransformationMatrix* skydomeTransformData_ = nullptr;         // 変換行列マップポインタ
     int activeBackgroundTex_ = 0;  // 0: Green(haikei/Green.png), 1: Red(haikei/Red.png)
     float bgUvScrollX_ = 0.0f;     // X方向UVスクロール量（天球内側での雲の流れ）
     float bgUvScrollY_ = 0.0f;     // Y方向UVスクロール量
 
-    // 夜空・雲背景用（クリア画面と共通のNightSkyシェーダー）
+    /// <summary>
+    /// 夜空・雲背景シェーダ用の定数バッファ構造体。
+    /// </summary>
     struct NightSkyCB {
         float time;
         float aspectRatio;
@@ -494,13 +635,16 @@ private:
     NightSkyCB* nightSkyData_ = nullptr;
     float nightSkyTime_ = 0.0f;
 
-    void DrawSkeleton(const AdvAnim::Skeleton& skeleton, const Matrix4x4& baseWorldMatrix);
+    /// <summary>
+    /// デバッグ用にスケルトンのジョイントとボーンを球・ボックスモデルで描画します。
+    /// </summary>
+    void DrawSkeleton(const myEngine::AdvAnim::Skeleton& skeleton, const myEngine::Matrix4x4& baseWorldMatrix);
     
     // プレイヤーの戦闘機用
     float playerRotationRoll_ = 0.0f;
     float playerRotationPitch_ = 0.0f;
     Microsoft::WRL::ComPtr<ID3D12Resource> fighterTransformResource_;
-    TransformationMatrix* fighterTransformData_ = nullptr;
+    myEngine::TransformationMatrix* fighterTransformData_ = nullptr;
 
     // プレイヤーのワールドZ座標（カメラと分離して独立管理）
     float fighterWorldZ_ = 0.0f;           // プレイヤーのワールドZ座標
@@ -514,11 +658,11 @@ private:
     static const uint32_t kMaxBullets = 60;
     std::vector<Bullet> playerBullets_;
     Microsoft::WRL::ComPtr<ID3D12Resource> bulletTransformResources_[kMaxBullets];
-    TransformationMatrix* bulletTransformData_[kMaxBullets] = { nullptr };
+    myEngine::TransformationMatrix* bulletTransformData_[kMaxBullets] = { nullptr };
 
     // エイムアシスト用：プレイヤーのレール相対空間(Right, Up, Forward)で補間されるレティクル位置
-    Vector3 aimReticlePos_ = { 0.0f, 0.0f, 120.0f };
-    Vector4 aimReticleColor_ = { 1.0f, 1.0f, 1.0f, 1.0f };
+    myEngine::Vector3 aimReticlePos_ = { 0.0f, 0.0f, 120.0f };
+    myEngine::Vector4 aimReticleColor_ = { 1.0f, 1.0f, 1.0f, 1.0f };
 
     // ブーストRadialBlur用
     bool isBoosting_ = false;                  // ブースト動作中フラグ
@@ -531,7 +675,9 @@ private:
     static constexpr float kNormalSpeed    = 120.0f;  // 通常速度
 
 public:
-    // ゲームフェーズの定義
+    /// <summary>
+    /// ゲーム本編の進行フェーズ種別。
+    /// </summary>
     enum class GamePhase {
         kPhase1,
         kPhase2,
@@ -542,21 +688,24 @@ private:
     // フェーズ管理用
     GamePhase currentPhase_ = GamePhase::kPhase1; // 初期値フェーズ1スタート
     float phaseTimer_ = 0.0f;
-    static constexpr float kPhaseDuration = 10.0f; // 1フェーズ4秒に短縮
+    static constexpr float kPhaseDuration = 10.0f; // 1フェーズの継続時間 (秒)
 
     // フェーズ表示演出（高速ブースト＆ソニックブーム演出）用メンバ変数
     static constexpr float kPhaseIntroDuration = 2.4f;
-    std::unique_ptr<Sprite> phaseIntroSprite_;
-    std::unique_ptr<Sprite> numberIntroSprite_;
-    std::unique_ptr<Sprite> phaseIntroGhostSprites_[2];
-    std::unique_ptr<Sprite> numberIntroGhostSprites_[2];
-    std::unique_ptr<Sprite> phaseIntroBandSprites_[6];
-    std::unique_ptr<Sprite> phaseIntroStreakSprites_[8];
-    std::unique_ptr<Sprite> phaseIntroGlowSprites_[2];
+    std::unique_ptr<myEngine::Sprite> phaseIntroSprite_;
+    std::unique_ptr<myEngine::Sprite> numberIntroSprite_;
+    std::unique_ptr<myEngine::Sprite> phaseIntroGhostSprites_[2];
+    std::unique_ptr<myEngine::Sprite> numberIntroGhostSprites_[2];
+    std::unique_ptr<myEngine::Sprite> phaseIntroBandSprites_[6];
+    std::unique_ptr<myEngine::Sprite> phaseIntroStreakSprites_[8];
+    std::unique_ptr<myEngine::Sprite> phaseIntroGlowSprites_[2];
     float phaseIntroTimer_ = -1.0f;
     int phaseIntroNum_ = 1;
     bool hasTriggeredPhaseImpact_ = false;
     bool hasTriggeredPhaseExit_ = false;
+    /// <summary>
+    /// フェーズ開始カットイン演出タイマーを初期化して開始します。
+    /// </summary>
     void StartPhaseIntro(int phaseNum);
 
     // ボス登場演出と画面シェイクの制御用メンバ変数
@@ -569,49 +718,52 @@ private:
     bool hasEmittedJumpEnd_ = false;
 
     // ボス登場WARNING演出用スプライト・タイマー
-    std::unique_ptr<Sprite> warningTextSprite_;
-    std::unique_ptr<Sprite> warningTextGhostSprites_[3];
-    std::unique_ptr<Sprite> warningTapeTopSprite_;
-    std::unique_ptr<Sprite> warningTapeBottomSprite_;
-    std::unique_ptr<Sprite> warningTapeTopSprites_[4];
-    std::unique_ptr<Sprite> warningTapeBottomSprites_[4];
-    std::unique_ptr<Sprite> warningFrameSprite_;
-    std::unique_ptr<Sprite> warningRedOverlaySprite_;
-    std::unique_ptr<Sprite> bossDefeatTextSprite_;
-    std::unique_ptr<Sprite> bossDefeatTextGhostSprites_[2];
+    std::unique_ptr<myEngine::Sprite> warningTextSprite_;
+    std::unique_ptr<myEngine::Sprite> warningTextGhostSprites_[3];
+    std::unique_ptr<myEngine::Sprite> warningTapeTopSprite_;
+    std::unique_ptr<myEngine::Sprite> warningTapeBottomSprite_;
+    std::unique_ptr<myEngine::Sprite> warningTapeTopSprites_[4];
+    std::unique_ptr<myEngine::Sprite> warningTapeBottomSprites_[4];
+    std::unique_ptr<myEngine::Sprite> warningFrameSprite_;
+    std::unique_ptr<myEngine::Sprite> warningRedOverlaySprite_;
+    std::unique_ptr<myEngine::Sprite> bossDefeatTextSprite_;
+    std::unique_ptr<myEngine::Sprite> bossDefeatTextGhostSprites_[2];
     float warningScrollOffset_ = 0.0f;
     int warningLastBeatIndex_ = -1;
 
     // 蜘蛛ボス用モデル
-    std::unique_ptr<Model> bossBodyModel_;
-    std::unique_ptr<Model> bossLegModel_;
+    std::unique_ptr<myEngine::Model> bossBodyModel_;
+    std::unique_ptr<myEngine::Model> bossLegModel_;
 
     // 蜘蛛ボス用定数バッファ
     Microsoft::WRL::ComPtr<ID3D12Resource> bossBodyTransformResource_;
-    TransformationMatrix* bossBodyTransformData_ = nullptr;
+    myEngine::TransformationMatrix* bossBodyTransformData_ = nullptr;
 
     Microsoft::WRL::ComPtr<ID3D12Resource> bossLegTransformResources_[8];
-    TransformationMatrix* bossLegTransformData_[8] = { nullptr };
+    myEngine::TransformationMatrix* bossLegTransformData_[8] = { nullptr };
     Microsoft::WRL::ComPtr<ID3D12Resource> bossLightResource_;
-    DirectionalLight* bossLightData_ = nullptr;
+    myEngine::DirectionalLight* bossLightData_ = nullptr;
     Microsoft::WRL::ComPtr<ID3D12Resource> floorLightResource_;
-    DirectionalLight* floorLightData_ = nullptr;
+    myEngine::DirectionalLight* floorLightData_ = nullptr;
     Microsoft::WRL::ComPtr<ID3D12Resource> enemyLightResource_;
-    DirectionalLight* enemyLightData_ = nullptr;
+    myEngine::DirectionalLight* enemyLightData_ = nullptr;
     float enemyFlapTime_ = 0.0f;
     bool introMiniSpiderVisible_[8] = { false };
     Microsoft::WRL::ComPtr<ID3D12Resource> cocoonInnerTransformResource_;
-    TransformationMatrix* cocoonInnerTransformData_ = nullptr;
+    myEngine::TransformationMatrix* cocoonInnerTransformData_ = nullptr;
     Microsoft::WRL::ComPtr<ID3D12Resource> cocoonOuterTransformResource_;
-    TransformationMatrix* cocoonOuterTransformData_ = nullptr;
+    myEngine::TransformationMatrix* cocoonOuterTransformData_ = nullptr;
     bool isIntroCocoonVisible_ = false;
     float introCocoonAlpha_ = 1.0f;
-    std::unique_ptr<Model> cocoonModel_;
+    std::unique_ptr<myEngine::Model> cocoonModel_;
     static constexpr int kMaxVerletSilks = 24;
     static constexpr int kSilkNodesPerStrand = 12;
+    /// <summary>
+    /// Verlet 積分で物理シミュレーションする蜘蛛の糸1本分のノード配列構造体。
+    /// </summary>
     struct VerletSilkStrand {
-        Vector3 pos[kSilkNodesPerStrand]{};
-        Vector3 prevPos[kSilkNodesPerStrand]{};
+        myEngine::Vector3 pos[kSilkNodesPerStrand]{};
+        myEngine::Vector3 prevPos[kSilkNodesPerStrand]{};
         float restSegLen = 1.0f;
         float thickness = 0.14f;
         bool pinnedStart = true;
@@ -620,14 +772,14 @@ private:
     };
     VerletSilkStrand verletSilks_[kMaxVerletSilks]{};
     bool isVerletSilksInitialized_ = false;
-    std::unique_ptr<Model> silkRibbonModel_;
+    std::unique_ptr<myEngine::Model> silkRibbonModel_;
     Microsoft::WRL::ComPtr<ID3D12Resource> silkRibbonTransformResource_;
-    TransformationMatrix* silkRibbonTransformData_ = nullptr;
+    myEngine::TransformationMatrix* silkRibbonTransformData_ = nullptr;
     Microsoft::WRL::ComPtr<ID3D12Resource> silkLightResource_;
-    DirectionalLight* silkLightData_ = nullptr;
+    myEngine::DirectionalLight* silkLightData_ = nullptr;
     Microsoft::WRL::ComPtr<ID3D12Resource> cocoonLightResource_;
-    DirectionalLight* cocoonLightData_ = nullptr;
-    Vector4 floorCracks_[8] = {};
+    myEngine::DirectionalLight* cocoonLightData_ = nullptr;
+    myEngine::Vector4 floorCracks_[8] = {};
     int floorCrackWriteIdx_ = 0;
 
     // 蜘蛛ボス調整パラメータ (ImGuiで調整可能)
@@ -637,17 +789,15 @@ private:
     float bossZOffset_ = 169.0f;       // プレイヤーとの距離
     float bossYOffset_ = 18.0f;       // 接地高さ
     float bossBodyRotY_ = 273.0f;      // ボス胴体のY回転(プレイヤーに向けるため)
-    Vector3 bossWebFireOffset_ = { 0.0f, 27.0f, 36.0f }; // 蜘蛛の糸（ビーム）発射位置のオフセット (お尻)
+    myEngine::Vector3 bossWebFireOffset_ = { 0.0f, 27.0f, 36.0f }; // 蜘蛛の糸（ビーム）発射位置のオフセット (お尻)
     
-    // 左右対称な4対の足の配置パラメータ (胴体を前へ寄せて8本の足の付け根を胴体内部へ深く埋め込み、40度ずつ広く放射状に展開して足同士の貫通・重なりと胴体からの分離を完全防止)
-    Vector3 bossLegPairPos0_ = { 3.35f, -2.85f, 1.50f };   // 第1脚・前足 (ペア0: 胴体前部ソケット内部に密着し前方外側へ張り出す)
-    float bossLegPairRotY0_ = 120.0f;
-    Vector3 bossLegPairPos1_ = { 2.50f, -2.55f, 1.75f };   // 第2脚・中前足 (ペア1: 胴体中前部ソケット内部に密着し外側へアーチを描く)
-    float bossLegPairRotY1_ = 160.0f;
-    Vector3 bossLegPairPos2_ = { 1.65f, -2.15f, 1.85f };   // 第3脚・中後足 (ペア2: 胴体中後部ソケット内部に密着し外側へ踏ん張る)
-    float bossLegPairRotY2_ = -160.0f;
-    Vector3 bossLegPairPos3_ = { 0.80f, -1.70f, 1.65f };   // 第4脚・後足 (ペア3: 胴体後部ソケット内部に密着し後方外側へ突き出す)
-    float bossLegPairRotY3_ = -120.0f;
+    // 左右対称な4対の足の配置パラメータ（データ配列で管理）
+    std::array<BossLegPairConfig, kBossLegPairCount> bossLegPairs_ = {{
+        { { 3.35f, -2.85f, 1.50f },  120.0f }, // Pair 0 (Front)
+        { { 2.50f, -2.55f, 1.75f },  160.0f }, // Pair 1 (Mid-Front)
+        { { 1.65f, -2.15f, 1.85f }, -160.0f }, // Pair 2 (Mid-Back)
+        { { 0.80f, -1.70f, 1.65f }, -120.0f }, // Pair 3 (Back)
+    }};
 
     // 歩行アニメーション制御用パラメータ (上下の足踏みに加えて、足同士がぶつからない範囲で横・前後へしっかり動かす)
     float bossLegSwingSpeed_ = 5.6f;    // 歩行の速さ
@@ -703,10 +853,12 @@ private:
     float playerSpeedDebuffTimer_ = 0.0f;
     float screenWebTimer_ = 0.0f;
 
-    // 蜘蛛の巣弾の管理
+    /// <summary>
+    /// ボスが発射する蜘蛛の巣弾1発分の状態構造体。
+    /// </summary>
     struct WebBullet {
-        Vector3 position;
-        Vector3 velocity;
+        myEngine::Vector3 position;
+        myEngine::Vector3 velocity;
         float radius;
         bool isAlive;
     };
@@ -718,13 +870,15 @@ private:
     ParticleForGPU* webBulletInstancingData_ = nullptr;
     D3D12_GPU_DESCRIPTOR_HANDLE webBulletInstancingSrvHandleGPU_{};
 
-    // なぎ倒しビル投げ攻撃の管理
+    /// <summary>
+    /// ボスがなき倒して投げつけるビルの物理・当たり判定状態構造体。
+    /// </summary>
     struct ThrownBuilding {
-        Vector3 position = { 0.0f, 0.0f, 0.0f };
-        Vector3 velocity = { 0.0f, 0.0f, 0.0f };
-        Vector3 rotate = { 0.0f, 0.0f, 0.0f };
-        Vector3 rotationSpeed = { 0.0f, 0.0f, 0.0f };
-        Vector3 scale = { 10.0f, 30.0f, 10.0f };
+        myEngine::Vector3 position = { 0.0f, 0.0f, 0.0f };
+        myEngine::Vector3 velocity = { 0.0f, 0.0f, 0.0f };
+        myEngine::Vector3 rotate = { 0.0f, 0.0f, 0.0f };
+        myEngine::Vector3 rotationSpeed = { 0.0f, 0.0f, 0.0f };
+        myEngine::Vector3 scale = { 10.0f, 30.0f, 10.0f };
         float radius = 18.0f;
         bool isAlive = false;
         float timer = 0.0f;
@@ -732,7 +886,7 @@ private:
     };
     ThrownBuilding bossThrownBuilding_;
     Microsoft::WRL::ComPtr<ID3D12Resource> bossThrownBuildingTransformResource_;
-    TransformationMatrix* bossThrownBuildingTransformData_ = nullptr;
+    myEngine::TransformationMatrix* bossThrownBuildingTransformData_ = nullptr;
 
     // 画面蜘蛛の巣(2D)用定数バッファ
     Microsoft::WRL::ComPtr<ID3D12Resource> screenWebTransformResource_;
@@ -741,6 +895,8 @@ private:
 
     // 蜘蛛の巣テクスチャのSRVハンドル
     D3D12_GPU_DESCRIPTOR_HANDLE spiderWebSrvHandleGPU_{};
+    // ボス近接攻撃用・邪悪なオーラテクスチャのSRVハンドル
+    D3D12_GPU_DESCRIPTOR_HANDLE evilAuraSrvHandleGPU_{};
 
     // プレイヤーパラメータ
     float playerLimitX_ = 36.0f;
@@ -753,24 +909,24 @@ private:
     bool isDemoMode_ = false;                 // デモモードフラグ
     bool isTitleMode_ = false;                // タイトル背景モードフラグ
     bool isTitleTransitioning_ = false;       // タイトル遷移演出フラグ
-    Vector3 titleCamFocus_ = { 0.0f, 0.0f, 0.0f }; // タイトル空撮カメラの現在注視点
+    myEngine::Vector3 titleCamFocus_ = { 0.0f, 0.0f, 0.0f }; // タイトル空撮カメラの現在注視点
     bool isTitleCamFocusInit_ = false;        // タイトル空撮カメラ注視点の初期化済みフラグ
     bool bossLegWasAerial_[8] = { false };    // 前フレームで各脚が空中ステップ中だったか（接地瞬間の地割れ発生用）
     float titleBossBaseLiftY_ = 0.0f;         // 接地補正による上下の弾みを防ぐための安定した基準持ち上げ量
-    Vector3 transitionStartCamPos_ = { 0.0f, 0.0f, 0.0f }; // 遷移開始時のカメラ座標
-    Vector3 transitionStartCamRot_ = { 0.0f, 0.0f, 0.0f }; // 遷移開始時のカメラ回転
+    myEngine::Vector3 transitionStartCamPos_ = { 0.0f, 0.0f, 0.0f }; // 遷移開始時のカメラ座標
+    myEngine::Vector3 transitionStartCamRot_ = { 0.0f, 0.0f, 0.0f }; // 遷移開始時のカメラ回転
     float titleTransitionTimer_ = 0.0f;             // タイトル遷移アングル補間タイマー
     bool autoPlay_ = true;                  // オートデモ再生フラグ
     float autoPlayTimer_ = 0.0f;             // オートデモタイマー
     float autoPlayInterval_ = 1.0f;          // オートデモ間隔 (秒)
 
     // カメラシェイク
-    Vector3 cameraBasePos_ = { 0.0f, 6.0f, -25.0f }; // カメラ基準座標
-    Vector3 cameraBaseRot_ = { 0.15f, 0.0f, 0.0f };  // カメラ基準回転
+    myEngine::Vector3 cameraBasePos_ = { 0.0f, 6.0f, -25.0f }; // カメラ基準座標
+    myEngine::Vector3 cameraBaseRot_ = { 0.15f, 0.0f, 0.0f };  // カメラ基準回転
     float cameraShakeIntensity_ = 1.5f;      // シェイク基本強度
     float cameraShakeTimeMax_ = 0.35f;       // シェイク時間 (秒)
     float cameraShakeTimer_ = 0.0f;          // 現在のシェイクタイマー
-    Vector3 cameraShakeOffset_ = { 0.0f, 0.0f, 0.0f }; // シェイクオフセット値
+    myEngine::Vector3 cameraShakeOffset_ = { 0.0f, 0.0f, 0.0f }; // シェイクオフセット値
     float activeShakeIntensity_ = 0.0f;      // 現在適用されているシェイク強度
 
     // ヒットストップ
@@ -780,7 +936,7 @@ private:
     // 画面インパクトフラッシュ (Color Flash)
     bool useImpactFlash_ = true;             // フラッシュ有効フラグ
     float flashAlpha_ = 0.0f;                // フラッシュ不透明度 (0.0〜1.0)
-    Vector4 flashColor_ = { 1.0f, 1.0f, 1.0f, 1.0f }; // フラッシュ色
+    myEngine::Vector4 flashColor_ = { 1.0f, 1.0f, 1.0f, 1.0f }; // フラッシュ色
 
     // ラジアルブラー
     bool useRadialBlur_ = true;              // ラジアルブラー有効フラグ
@@ -792,16 +948,18 @@ private:
     int effectParticleCount_ = 60;           // パーティクル射出数
     float effectParticleSpeed_ = 15.0f;      // パーティクル初期速度
     float effectGravity_ = 0.0f;             // パーティクル重力影響度
-    Vector3 effectBaseColor_ = { 1.0f, 0.6f, 0.1f }; // エフェクトベースカラー
+    myEngine::Vector3 effectBaseColor_ = { 1.0f, 0.6f, 0.1f }; // エフェクトベースカラー
 
     // 標的（ターゲット）とプレイヤーの位置設定
-    Vector3 targetPos_ = { 0.0f, 0.0f, 15.0f }; // 標的座標
-    Vector3 playerPos_ = { 0.0f, -3.0f, -5.0f }; // プレイヤー座標
+    myEngine::Vector3 targetPos_ = { 0.0f, 0.0f, 15.0f }; // 標的座標
+    myEngine::Vector3 playerPos_ = { 0.0f, -3.0f, -5.0f }; // プレイヤー座標
 
-    // デモ用ビーム
+    /// <summary>
+    /// デモモード用の射撃ビーム1発分の構造体。
+    /// </summary>
     struct ShotBeam {
-        Vector3 position;
-        Vector3 velocity;
+        myEngine::Vector3 position;
+        myEngine::Vector3 velocity;
         bool isAlive;
     };
     static const int kMaxShotBeams = 10;
@@ -809,16 +967,23 @@ private:
     
     // スプライト描画に必要な定数バッファ (フラッシュ用)
     Microsoft::WRL::ComPtr<ID3D12Resource> flashMaterialResource_;
-    Material* flashMaterialData_ = nullptr;
+    myEngine::Material* flashMaterialData_ = nullptr;
     Microsoft::WRL::ComPtr<ID3D12Resource> flashTransformResource_;
-    TransformationMatrix* flashTransformData_ = nullptr;
+    myEngine::TransformationMatrix* flashTransformData_ = nullptr;
     D3D12_GPU_DESCRIPTOR_HANDLE flashSrvHandleGPU_{};
 
 public:
+    /// <summary>
+    /// デモモードにおける攻撃種別。
+    /// </summary>
     enum class AttackMode {
         kShooting, // 射撃（ビーム）
         kMelee     // 近接（打撃・斬撃）
     };
+
+    /// <summary>
+    /// デモモードの近接突進アニメーション状態。
+    /// </summary>
     enum class MeleeState {
         kIdle,
         kDash,     // 標的に向かって超高速突進
@@ -830,7 +995,7 @@ private:
     AttackMode attackMode_ = AttackMode::kShooting;
     MeleeState meleeState_ = MeleeState::kIdle;
     float meleeTimer_ = 0.0f;
-    Vector3 currentFighterPos_ = { 0.0f, -3.0f, -5.0f };
+    myEngine::Vector3 currentFighterPos_ = { 0.0f, -3.0f, -5.0f };
     float digitalGlitchTimer_ = 0.0f;
 
     // ── Blender連携 (リアルタイム同期 / リプレイ録画 / パラメータ受信) ──
@@ -844,23 +1009,25 @@ private:
     bool isBossDefeatedSequence_ = false;
     float bossDefeatTimer_ = 0.0f;
     bool isDefeatBulletActive_ = false;
-    Vector3 defeatBulletPos_ = { 0.0f, 0.0f, 0.0f };
-    Vector3 defeatBulletVel_ = { 0.0f, 0.0f, 0.0f };
+    myEngine::Vector3 defeatBulletPos_ = { 0.0f, 0.0f, 0.0f };
+    myEngine::Vector3 defeatBulletVel_ = { 0.0f, 0.0f, 0.0f };
     float defeatBulletSize_ = 0.8f; // トドメの弾サイズ
     Microsoft::WRL::ComPtr<ID3D12Resource> defeatBulletTransformResource_;
-    TransformationMatrix* defeatBulletTransformData_ = nullptr;
+    myEngine::TransformationMatrix* defeatBulletTransformData_ = nullptr;
     bool isBossModelVisible_ = true; // ボス自体の表示フラグ
     bool hasHitBoss_ = false; // ボスにヒットしたか
     float bossDefeatHitTimer_ = 0.0f; // ヒット後の経過時間タイマー
 
-    // ボス撃破時のバラバラ崩壊＆機能停止物理用
+    /// <summary>
+    /// ボス撃破時のパーツ分離・落下崩壊アニメーション用物理状態構造体。
+    /// </summary>
     struct BossPartPhysics {
-        Matrix4x4 initialWorld{};
-        Vector3 initialPos = { 0.0f, 0.0f, 0.0f };
-        Vector3 offset = { 0.0f, 0.0f, 0.0f };
-        Vector3 velocity = { 0.0f, 0.0f, 0.0f };
-        Vector3 rotAngle = { 0.0f, 0.0f, 0.0f };
-        Vector3 angVel = { 0.0f, 0.0f, 0.0f };
+        myEngine::Matrix4x4 initialWorld{};
+        myEngine::Vector3 initialPos = { 0.0f, 0.0f, 0.0f };
+        myEngine::Vector3 offset = { 0.0f, 0.0f, 0.0f };
+        myEngine::Vector3 velocity = { 0.0f, 0.0f, 0.0f };
+        myEngine::Vector3 rotAngle = { 0.0f, 0.0f, 0.0f };
+        myEngine::Vector3 angVel = { 0.0f, 0.0f, 0.0f };
         float detachTime = 0.0f;
         bool detached = false;
         bool grounded = false;
@@ -876,33 +1043,38 @@ private:
     bool hasFiredAutoLastHit_ = false;
 
     // ── 地形(Terrain)用 ──
-    std::unique_ptr<Model> terrainModel_;
+    std::unique_ptr<myEngine::Model> terrainModel_;
     Microsoft::WRL::ComPtr<ID3D12Resource> terrainTransformResource_;
-    TransformationMatrix* terrainTransformData_ = nullptr;
+    myEngine::TransformationMatrix* terrainTransformData_ = nullptr;
     bool hasTerrain_ = false; // 地形モデルが存在するかどうか
 
     // ── レール移動（曲がり道・坂対応）用 ──
-    std::vector<Vector3> waypoints_;
+    std::vector<myEngine::Vector3> waypoints_;
     std::vector<float> waypointDistances_;
     float camRelativeX_ = 0.0f;
     float camRelativeY_ = 0.0f;
-    Vector3 GetRailPosition(float progress);
-    Vector3 GetRailDirection(float progress);
-    Vector3 CalculateRailRight(const Vector3& dir);
-    Vector3 CalculateRailUp(const Vector3& dir, const Vector3& right);
-    Vector3 GetBossPosition(float bodyBounce, float dropOffset = 0.0f, float yAttackOffset = 0.0f);
+    /// <summary>
+    /// 進行距離からレール上の位置・進行方向・右／上方向ベクトルおよびボス座標を算出します。
+    /// </summary>
+    myEngine::Vector3 GetRailPosition(float progress);
+    myEngine::Vector3 GetRailDirection(float progress);
+    myEngine::Vector3 CalculateRailRight(const myEngine::Vector3& dir);
+    myEngine::Vector3 CalculateRailUp(const myEngine::Vector3& dir, const myEngine::Vector3& right);
+    myEngine::Vector3 GetBossPosition(float bodyBounce, float dropOffset = 0.0f, float yAttackOffset = 0.0f);
     bool isBossFightInitialized_ = false; // ボス戦のビルプール初期化フラグ
     bool hasStartedInitialPhase_ = false; // ロード画面の左右分割が完了して画面外へ出た後にPHASE 1を開始するフラグ
 
-    // ── 曲がり角（A / D 長押しルート選択）演出用 ──
+    /// <summary>
+    /// コース上の曲がり角（A/Dルート分岐ポイント）の幾何情報構造体。
+    /// </summary>
     struct CornerInfo {
         float cornerS = 0.0f;      // 曲がり角の中心レール距離
         float triggerS = 0.0f;     // 演出開始レール距離 (cornerS - 95m)
         int correctDir = 1;        // 正解の方向 (-1: Aキー[左], +1: Dキー[右])
-        Vector3 cornerPos = {};    // 交差点中心ワールド座標
-        Vector3 dirBefore = {};    // 進入時の進行方向ベクトル
-        Vector3 dirAfter = {};     // 脱出時の進行方向ベクトル
-        Vector3 rightBefore = {};  // 進入時の右方向ベクトル
+        myEngine::Vector3 cornerPos = {};    // 交差点中心ワールド座標
+        myEngine::Vector3 dirBefore = {};    // 進入時の進行方向ベクトル
+        myEngine::Vector3 dirAfter = {};     // 脱出時の進行方向ベクトル
+        myEngine::Vector3 rightBefore = {};  // 進入時の右方向ベクトル
         bool completed = false;    // 通過済みフラグ
     };
     enum class CornerTurnState {
@@ -919,23 +1091,25 @@ private:
     float cornerHoldProgress_ = 0.0f;     // 長押しゲージ進捗 (0.0 ～ 1.0)
     float cornerTimer_ = 0.0f;            // 状態内タイマー
     float wrongRouteDarkenAlpha_ = 0.0f;  // 間違えたルート選択時の暗転アルファ (0.0 ～ 1.0)
-    Vector3 wrongRouteStartPos_ = {};
-    Vector3 wrongRouteMoveDir_ = {};
-    std::unique_ptr<Sprite> cornerUiSprites_[48];
-    std::unique_ptr<Sprite> cornerSpeedLineSprites_[24];
+    myEngine::Vector3 wrongRouteStartPos_ = {};
+    myEngine::Vector3 wrongRouteMoveDir_ = {};
+    std::unique_ptr<myEngine::Sprite> cornerUiSprites_[48];
+    std::unique_ptr<myEngine::Sprite> cornerSpeedLineSprites_[24];
+    std::unique_ptr<myEngine::Sprite> cornerPadStickBase_[2]; // 曲がり角UI用：コントローラー時のスティック土台（左・右）
+    std::unique_ptr<myEngine::Sprite> cornerPadStickCap_[2];  // 曲がり角UI用：コントローラー時のLスティックキャップ（左・右）
     bool isOpeningIntro_ = true;          // ゲーム開始時の地球→ボス演出か、ボス戦突入時の再咆哮かを区別
 
     // ── ゲーム開始演出（地球 -> 日本 -> 東京の夜景 -> ステージ俯瞰 -> ボス登場演出）用 3Dモデル ──
     static constexpr float kBossIntroTotalDuration = 17.6f;
-    std::unique_ptr<Model> earthModel_;
-    std::unique_ptr<Model> japanModel_;
-    std::unique_ptr<Model> tokyoModel_;
+    std::unique_ptr<myEngine::Model> earthModel_;
+    std::unique_ptr<myEngine::Model> japanModel_;
+    std::unique_ptr<myEngine::Model> tokyoModel_;
     Microsoft::WRL::ComPtr<ID3D12Resource> earthTransformResource_;
-    TransformationMatrix* earthTransformData_ = nullptr;
+    myEngine::TransformationMatrix* earthTransformData_ = nullptr;
     Microsoft::WRL::ComPtr<ID3D12Resource> japanTransformResource_;
-    TransformationMatrix* japanTransformData_ = nullptr;
+    myEngine::TransformationMatrix* japanTransformData_ = nullptr;
     Microsoft::WRL::ComPtr<ID3D12Resource> tokyoTransformResource_;
-    TransformationMatrix* tokyoTransformData_ = nullptr;
+    myEngine::TransformationMatrix* tokyoTransformData_ = nullptr;
     float earthAlpha_ = 0.0f;
     float japanAlpha_ = 0.0f;
     float tokyoAlpha_ = 0.0f;
@@ -946,22 +1120,28 @@ private:
     static constexpr int   kMaxLockOnTargets = 16;          // 最大同時ロック数
     static constexpr int   kNumBossLockOnNodes = 5;         // ボス戦時にランダム出現する繋げる弱点箇所数
 
+    /// <summary>
+    /// ロックオン対象1件分の情報（雑魚敵またはボス弱点ノード）を保持する構造体。
+    /// </summary>
     struct LockOnTarget {
         bool isBoss = false;
         int enemyIndex = -1;
         int bossNodeIndex = -1;                    // ボス上のどのランダム弱点ノードか (0～4)
-        Vector3 bossOffset = { 0.0f, 0.0f, 0.0f }; // ボス上のロック位置オフセット
+        myEngine::Vector3 bossOffset = { 0.0f, 0.0f, 0.0f }; // ボス上のロック位置オフセット
         float lockAnimTimer = 0.0f;
     };
 
+    /// <summary>
+    /// ボス戦時にボス本体上へ配置されるロックオン弱点ノード構造体。
+    /// </summary>
     struct BossLockOnNode {
-        Vector3 localOffset = { 0.0f, 0.0f, 0.0f }; // ボス中心からのオフセット (Right, Up, Forward成分)
+        myEngine::Vector3 localOffset = { 0.0f, 0.0f, 0.0f }; // ボス中心からのオフセット (Right, Up, Forward成分)
         bool isLocked = false;
         float pulsePhase = 0.0f;
     };
     BossLockOnNode bossLockOnNodes_[kNumBossLockOnNodes]{};
     bool hasBossLockOnNodes_ = false;
-    std::unique_ptr<Sprite> bossNodeHintSprites_[kNumBossLockOnNodes]; // 未ロック弱点ノードの表示マーカー
+    std::unique_ptr<myEngine::Sprite> bossNodeHintSprites_[kNumBossLockOnNodes]; // 未ロック弱点ノードの表示マーカー
 
     bool isLockOnMode_ = false;
     bool isLockOnDragging_ = false;            // ロックオンモード中に左クリック長押しで敵を繋いでいるか
@@ -970,17 +1150,20 @@ private:
     float lockOnCockpitBlend_ = 0.0f;          // コックピット視点カメラ補間率 (0.0=通常, 1.0=戦闘機視点)
     std::vector<LockOnTarget> lockOnTargets_;  // 繋げたロックオン対象リスト
     float lockOnBossReLockTimer_ = 0.0f;       // ボス連続ロック間隔タイマー
-    Vector2 lockOnCursorScreenPos_ = { 0.0f, 0.0f }; // 最後に計算したマウスカーソルのスプライト座標系位置
+    myEngine::Vector2 lockOnCursorScreenPos_ = { 0.0f, 0.0f }; // 最後に計算したマウスカーソルのスプライト座標系位置
 
     // コンボ演出・連鎖爆破（チェインフィニッシュ）用
     float lockOnComboPopTimer_ = 1.0f;         // ロック追加時のバウンド＆残像タイマー
     float lockOnComboFinishTimer_ = 0.0f;      // 一斉撃破後のコンボ余韻表示タイマー (0より大きい間表示)
     int   lockOnComboFinishCount_ = 0;         // フィニッシュ時の最終コンボ数
+    /// <summary>
+    /// ロックオン解除時に順次爆破させる連鎖撃破キュー1件分の構造体。
+    /// </summary>
     struct LockOnBarrageItem {
         bool isBoss = false;
         int enemyIndex = -1;
-        Vector3 bossOffset = { 0.0f, 0.0f, 0.0f };
-        Vector3 prevWorldPos = { 0.0f, 0.0f, 0.0f };
+        myEngine::Vector3 bossOffset = { 0.0f, 0.0f, 0.0f };
+        myEngine::Vector3 prevWorldPos = { 0.0f, 0.0f, 0.0f };
         bool hasPrevPos = false;
         float delayTimer = 0.0f;
         int chainOrder = 0;
@@ -989,59 +1172,76 @@ private:
     std::vector<LockOnBarrageItem> lockOnBarrageQueue_; // 0.055秒間隔で連鎖爆破させるキュー
 
     // ロックオンHUD・コックピット枠・接続ライン・マーカー・コンボ数字描画用スプライト
-    std::unique_ptr<Sprite> lockOnHudSprites_[48];
-    std::unique_ptr<Sprite> lockOnMarkerSprites_[kMaxLockOnTargets];
-    std::unique_ptr<Sprite> lockOnInnerDiamondSprites_[kMaxLockOnTargets]; // 内側逆回転ひし形ロック枠
-    std::unique_ptr<Sprite> lockOnBracketSprites_[kMaxLockOnTargets][4];   // 四隅から挟み込むロックオン爪
-    std::unique_ptr<Sprite> lockOnRippleSprites_[kMaxLockOnTargets];       // ロック瞬間の衝撃波リング
-    std::unique_ptr<Sprite> lockOnOrderNumSprites_[kMaxLockOnTargets][2];  // 各敵横の順番数字 (10の位, 1の位)
-    std::unique_ptr<Sprite> lockOnLineSprites_[kMaxLockOnTargets + 1];     // 接続ライン（内側コア）
-    std::unique_ptr<Sprite> lockOnLineGlowSprites_[kMaxLockOnTargets + 1]; // 接続ライン（外側ネオングロー）
-    std::unique_ptr<Sprite> lockOnPulseSprites_[kMaxLockOnTargets];        // ライン上を駆け抜ける光球パルス
-    std::unique_ptr<Sprite> lockOnComboDigitSprites_[2];                   // 大コンボ数字 (10の位, 1の位)
-    std::unique_ptr<Sprite> lockOnComboGhostSprites_[2];                   // 大コンボ数字の残像ゴースト
+    std::unique_ptr<myEngine::Sprite> lockOnHudSprites_[48];
+    std::unique_ptr<myEngine::Sprite> lockOnMarkerSprites_[kMaxLockOnTargets];
+    std::unique_ptr<myEngine::Sprite> lockOnInnerDiamondSprites_[kMaxLockOnTargets]; // 内側逆回転ひし形ロック枠
+    std::unique_ptr<myEngine::Sprite> lockOnBracketSprites_[kMaxLockOnTargets][4];   // 四隅から挟み込むロックオン爪
+    std::unique_ptr<myEngine::Sprite> lockOnRippleSprites_[kMaxLockOnTargets];       // ロック瞬間の衝撃波リング
+    std::unique_ptr<myEngine::Sprite> lockOnOrderNumSprites_[kMaxLockOnTargets][2];  // 各敵横の順番数字 (10の位, 1の位)
+    std::unique_ptr<myEngine::Sprite> lockOnLineSprites_[kMaxLockOnTargets + 1];     // 接続ライン（内側コア）
+    std::unique_ptr<myEngine::Sprite> lockOnLineGlowSprites_[kMaxLockOnTargets + 1]; // 接続ライン（外側ネオングロー）
+    std::unique_ptr<myEngine::Sprite> lockOnPulseSprites_[kMaxLockOnTargets];        // ライン上を駆け抜ける光球パルス
+    std::unique_ptr<myEngine::Sprite> lockOnComboDigitSprites_[2];                   // 大コンボ数字 (10の位, 1の位)
+    std::unique_ptr<myEngine::Sprite> lockOnComboGhostSprites_[2];                   // 大コンボ数字の残像ゴースト
 
     // ── 画面右端のプレイヤー操作ガイドUI用 ──
     float controlUiTime_ = 0.0f;
-    Vector2 prevMousePosForUi_ = { 0.0f, 0.0f };
-    Vector2 controlUiMouseOffset_ = { 0.0f, 0.0f };
+    myEngine::Vector2 prevMousePosForUi_ = { 0.0f, 0.0f };
+    myEngine::Vector2 controlUiMouseOffset_ = { 0.0f, 0.0f };
     float controlUiClickAnim_ = 1.0f;
-    std::unique_ptr<Sprite> controlUiPanelBg_;
-    std::unique_ptr<Sprite> controlUiPanelBorders_[4];
-    std::unique_ptr<Sprite> controlUiDividers_[4];
-    std::unique_ptr<Sprite> controlUiKeyW_;
-    std::unique_ptr<Sprite> controlUiKeyA_;
-    std::unique_ptr<Sprite> controlUiKeyS_;
-    std::unique_ptr<Sprite> controlUiKeyD_;
-    std::unique_ptr<Sprite> controlUiLabelMove_;
-    std::unique_ptr<Sprite> controlUiAimMouse_;
-    std::unique_ptr<Sprite> controlUiAimArrows_;
-    std::unique_ptr<Sprite> controlUiLabelAim_;
-    std::unique_ptr<Sprite> controlUiShotMouse_;
-    std::unique_ptr<Sprite> controlUiShotLClick_;
-    std::unique_ptr<Sprite> controlUiShotRipple_;
-    std::unique_ptr<Sprite> controlUiLabelShot_;
-    std::unique_ptr<Sprite> controlUiKeyQ_;
-    std::unique_ptr<Sprite> controlUiLabelLockOn_;
-    std::unique_ptr<Sprite> controlUiKeyShift_;
-    std::unique_ptr<Sprite> controlUiLabelBoost_;
-    std::unique_ptr<Sprite> lockOnCtLabelSprite_;
-    std::unique_ptr<Sprite> lockOnReadyLabelSprite_;
-    std::unique_ptr<Sprite> lockOnCtDigitSprites_[2];
-    std::unique_ptr<Sprite> aimReticle2DSprite_; // ボスや敵に隠れない最前面2D照準レティクル
+    // エイム用仮想カーソル座標（マウス移動・右スティック両対応）
+    myEngine::Vector2 aimCursorPos_ = { 640.0f, 360.0f };
+    myEngine::Vector2 prevRawMousePos_ = { 0.0f, 0.0f };
+    bool isAimCursorInitialized_ = false;
+    std::unique_ptr<myEngine::Sprite> controlUiPanelBg_;
+    std::unique_ptr<myEngine::Sprite> controlUiPanelBorders_[4];
+    std::unique_ptr<myEngine::Sprite> controlUiDividers_[4];
+    std::unique_ptr<myEngine::Sprite> controlUiKeyW_;
+    std::unique_ptr<myEngine::Sprite> controlUiKeyA_;
+    std::unique_ptr<myEngine::Sprite> controlUiKeyS_;
+    std::unique_ptr<myEngine::Sprite> controlUiKeyD_;
+    std::unique_ptr<myEngine::Sprite> controlUiLabelMove_;
+    std::unique_ptr<myEngine::Sprite> controlUiAimMouse_;
+    std::unique_ptr<myEngine::Sprite> controlUiAimArrows_;
+    std::unique_ptr<myEngine::Sprite> controlUiLabelAim_;
+    std::unique_ptr<myEngine::Sprite> controlUiShotMouse_;
+    std::unique_ptr<myEngine::Sprite> controlUiShotLClick_;
+    std::unique_ptr<myEngine::Sprite> controlUiShotRipple_;
+    std::unique_ptr<myEngine::Sprite> controlUiLabelShot_;
+    std::unique_ptr<myEngine::Sprite> controlUiKeyQ_;
+    std::unique_ptr<myEngine::Sprite> controlUiLabelLockOn_;
+    std::unique_ptr<myEngine::Sprite> controlUiKeyShift_;
+    std::unique_ptr<myEngine::Sprite> controlUiLabelBoost_;
+    // コントローラー接続時の操作ガイドUIスプライト
+    std::unique_ptr<myEngine::Sprite> controlUiPadStickBaseL_;
+    std::unique_ptr<myEngine::Sprite> controlUiPadStickL_;
+    std::unique_ptr<myEngine::Sprite> controlUiPadStickArrowsL_;
+    std::unique_ptr<myEngine::Sprite> controlUiPadStickBaseR_;
+    std::unique_ptr<myEngine::Sprite> controlUiPadStickR_;
+    std::unique_ptr<myEngine::Sprite> controlUiPadRt_;
+    std::unique_ptr<myEngine::Sprite> controlUiPadLb_;
+    std::unique_ptr<myEngine::Sprite> controlUiPadLt_;
+    std::unique_ptr<myEngine::Sprite> lockOnCtLabelSprite_;
+    std::unique_ptr<myEngine::Sprite> lockOnReadyLabelSprite_;
+    std::unique_ptr<myEngine::Sprite> lockOnCtDigitSprites_[2];
+    std::unique_ptr<myEngine::Sprite> aimReticle2DSprite_; // ボスや敵に隠れない最前面2D照準レティクル
 
     // ── プレイヤー死亡演出＆テレビ砂嵐トランジション用（通常戦・ボス戦共通） ──
     bool isPlayerDeathSequence_ = false;
     float playerDeathTimer_ = 0.0f;
-    Vector3 playerDeathPos_ = { 0.0f, 0.0f, 0.0f };
-    Vector3 playerDeathVel_ = { 0.0f, 0.0f, 0.0f };
-    Vector3 playerDeathRot_ = { 0.0f, 0.0f, 0.0f };
+    myEngine::Vector3 playerDeathPos_ = { 0.0f, 0.0f, 0.0f };
+    myEngine::Vector3 playerDeathVel_ = { 0.0f, 0.0f, 0.0f };
+    myEngine::Vector3 playerDeathRot_ = { 0.0f, 0.0f, 0.0f };
     bool hasPlayerDeathBigExplosion_ = false;
     static constexpr float kPlayerDeathCrashDuration = 1.9f;  // 墜落・爆散演出時間
     static constexpr float kPlayerDeathStaticDuration = 1.6f; // 徐々に砂嵐が強まって画面を覆う時間
 
-    // ロックオンした敵を一斉撃破してモードを終了（15秒クールタイム開始）
-    void ExecuteLockOnBarrage(const Vector3& fighterWorldPos, const Vector3& playerRailRight, const Vector3& playerRailUp);
-    // 連鎖爆破キューの毎フレーム更新
-    void UpdateLockOnBarrageQueue(float deltaTime, const Vector3& fighterWorldPos, const Vector3& playerRailRight, const Vector3& playerRailUp);
+    /// <summary>
+    /// ロックオンした敵を一斉撃破してロックオンモードを終了し、クールタイムを開始します。
+    /// </summary>
+    void ExecuteLockOnBarrage(const myEngine::Vector3& fighterWorldPos, const myEngine::Vector3& playerRailRight, const myEngine::Vector3& playerRailUp);
+    /// <summary>
+    /// 連鎖爆破キューを毎フレーム更新し、順次ターゲットを撃破します。
+    /// </summary>
+    void UpdateLockOnBarrageQueue(float deltaTime, const myEngine::Vector3& fighterWorldPos, const myEngine::Vector3& playerRailRight, const myEngine::Vector3& playerRailUp);
 };

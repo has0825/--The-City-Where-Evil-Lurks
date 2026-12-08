@@ -4,6 +4,8 @@
 #include "SrvManager.h"
 #include <cassert>
 
+namespace myEngine {
+
 void PostProcess::Initialize(DirectXCommon* dxCommon, uint32_t width, uint32_t height) {
     dxCommon_ = dxCommon;
     
@@ -69,3 +71,5 @@ void PostProcess::PostDraw() {
     barrier.Transition.StateAfter = D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE;
     commandList->ResourceBarrier(1, &barrier);
 }
+
+} // namespace myEngine

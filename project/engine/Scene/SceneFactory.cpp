@@ -4,6 +4,8 @@
 #include "ClearScene.h"
 #include "GameOverScene.h"
 
+using namespace myEngine;
+
 std::unique_ptr<BaseScene> SceneFactory::CreateScene(const std::string& sceneName) {
     if (sceneName == "TITLE") {
         return std::make_unique<TitleScene>();

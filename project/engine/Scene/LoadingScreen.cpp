@@ -11,6 +11,8 @@
 #include <cstring>
 #include <numbers>
 
+using namespace myEngine;
+
 namespace {
     constexpr float kSlashTitleDuration   = 0.44f; // タイトル画面を左斜め上→右斜め下へ斬る時間
     constexpr float kSplitTitleDuration   = 0.68f; // 切れたタイトル画面が上下へ移動する時間
@@ -25,6 +27,9 @@ namespace {
     constexpr float kMultiSlashTotalDuration = kMultiSlashPhaseTime + kFrontDiveTime;      // 1.33f
     constexpr float kGlassShatterDuration    = 0.92f; // ガラス破片が飛び散りプレイヤー機と重なる時間
 
+    /// <summary>
+    /// 斬撃エフェクト1本分の始点・終点スクリーン座標定義構造体。
+    /// </summary>
     struct SlashDef {
         float x0, y0;
         float x1, y1;

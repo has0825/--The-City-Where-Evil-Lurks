@@ -12,24 +12,41 @@
 #include "GraphicsPipeline.h"
 #include "D3D12Util.h"
 
-// フレームワーククラス
+namespace myEngine {
+
+/// <summary>
+/// エンジン基盤（ウィンドウ・DirectX・オーディオ・パイプライン）の初期化とメインループを提供する基底フレームワーククラス。
+/// ゲーム固有処理は派生クラスで実装する。
+/// </summary>
 class Framework {
 public:
+    /// <summary>
+    /// 仮想デストラクタ。
+    /// </summary>
     virtual ~Framework() = default;
 
-    // 実行（初期化、ループ、終了処理）
+    /// <summary>
+    /// 初期化・メインループ・終了処理を一括で実行します。
+    /// </summary>
     void Run();
 
-    // 継承先で実装・拡張する仮想関数
+    /// <summary>
+    /// 初期化・終了・更新・描画処理を行います（派生クラスで拡張可能）。
+    /// </summary>
     virtual void Initialize();
     virtual void Finalize();
     virtual void Update();
     virtual void Draw();
 
-    // 終了フラグのチェック
+    /// <summary>
+    /// アプリケーションの終了要求があるかを判定します。
+    /// </summary>
+    /// <returns>終了要求があれば true</returns>
     virtual bool IsEndRequest();
 
-    // --- 各シーンからリソースにアクセスするためのゲッターを追加 ---
+    /// <summary>
+    /// 各シーンから共通リソース（オーディオ・パイプライン・SRVヒープ）を取得します。
+    /// </summary>
     Audio* GetAudio() const { return audio_.get(); }
     GraphicsPipeline* GetGraphicsPipeline() const { return graphicsPipeline_; }
     ID3D12DescriptorHeap* GetSrvDescriptorHeap() const { return srvDescriptorHeap_.Get(); }
@@ -50,3 +67,5 @@ protected:
     Microsoft::WRL::ComPtr<ID3D12DescriptorHeap> imguiDescriptorHeap_;
 #endif
 };
+
+} // namespace myEngine

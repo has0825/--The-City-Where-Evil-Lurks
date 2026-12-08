@@ -5,27 +5,41 @@
 #include <wrl.h>
 #include "externals/DirectXTex/DirectXTex.h"
 
+namespace myEngine {
+
+/// <summary>テクスチャの読み込み・キャッシュ・SRV管理を行うシングルトンクラス。</summary>
 class TextureManager {
 public:
-    // シングルトン
+    /// <summary>シングルトンインスタンスを取得する。</summary>
     static TextureManager* GetInstance();
 
-    void Initialize(ID3D12Device* device, std::string directoryPath = "resources/");
+    /// <summary>デバイスと基準ディレクトリを設定し、SRVヒープ等を初期化する。</summary>
+    void Initialize(ID3D12Device* device, const std::string& directoryPath = "resources/");
+
+    /// <summary>次に使用可能なSRVデスクリプタインデックスを確保して返す。</summary>
     uint32_t Allocate();
 
+    /// <summary>指定ファイル名のテクスチャを読み込みキャッシュに登録する。</summary>
     void LoadTexture(const std::string& fileName);
+
+    /// <summary>読み込み済みテクスチャのGPUデスクリプタハンドルを取得する。</summary>
     D3D12_GPU_DESCRIPTOR_HANDLE GetSrvHandleGPU(const std::string& fileName);
+
+    /// <summary>テクスチャ用SRVデスクリプタヒープを取得する。</summary>
     ID3D12DescriptorHeap* GetSrvHeap() { return srvHeap_.Get(); }
+
+    /// <summary>読み込み済みテクスチャのメタデータを取得する。</summary>
     const DirectX::TexMetadata& GetMetaData(const std::string& fileName);
 
 private:
-    // シングルトンのための非公開化
+    /// <summary>シングルトン用のコンストラクタ・デストラクタおよびコピー禁止定義。</summary>
     TextureManager() = default;
     ~TextureManager() = default;
     TextureManager(const TextureManager&) = delete;
     TextureManager& operator=(const TextureManager&) = delete;
 
 private:
+    /// <summary>テクスチャ1枚分のGPUリソース・SRVハンドル・メタデータを保持する構造体。</summary>
     struct TextureData {
         Microsoft::WRL::ComPtr<ID3D12Resource> resource;
         D3D12_CPU_DESCRIPTOR_HANDLE srvHandleCPU;
@@ -43,4 +57,6 @@ private:
     // テクスチャ読み込み用コマンドリスト
     Microsoft::WRL::ComPtr<ID3D12CommandAllocator> commandAllocator_;
     Microsoft::WRL::ComPtr<ID3D12GraphicsCommandList> commandList_;
-};
+};
+
+} // namespace myEngine

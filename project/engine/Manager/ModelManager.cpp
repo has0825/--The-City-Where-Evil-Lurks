@@ -7,6 +7,8 @@
 #include <cstring>
 #include <Windows.h>
 
+namespace myEngine {
+
 // ヘルパー関数: マテリアル読み込み
 static MaterialData LoadMaterialTemplateFile(const std::string& directoryPath, const std::string& filename) {
     MaterialData materialData;
@@ -116,8 +118,8 @@ void ModelManager::LoadModel(const std::string& directoryPath, const std::string
     std::string key = directoryPath + "/" + filename;
     if (modelDatas_.find(key) != modelDatas_.end()) return;
 
-    // 共通データを shared_ptr で生成 (newの排除)
-    auto commonData = std::make_shared<ModelCommonData>();
+    // 共通データを unique_ptr で生成 (newの排除)
+    auto commonData = std::make_unique<ModelCommonData>();
 
     ModelData rawData = LoadOjFile(directoryPath, filename);
     commonData->vertices = rawData.vertices;
@@ -146,18 +148,20 @@ void ModelManager::LoadModel(const std::string& directoryPath, const std::string
         commonData->indexResource->Unmap(0, nullptr);
     }
 
-    modelDatas_[key] = commonData;
+    modelDatas_[key] = std::move(commonData);
 }
 
 std::unique_ptr<Model> ModelManager::CreateModel(const std::string& directoryPath, const std::string& filename) {
     std::string key = directoryPath + "/" + filename;
     LoadModel(directoryPath, filename);
 
-    std::shared_ptr<ModelCommonData> commonData = modelDatas_[key];
+    ModelCommonData* commonData = modelDatas_[key].get();
 
     // Model自体を unique_ptr で生成 (newの排除)
     auto newModel = std::make_unique<Model>();
-    newModel->Initialize(device_, commonData.get());
+    newModel->Initialize(device_, commonData);
 
     return newModel;
 }
+
+} // namespace myEngine

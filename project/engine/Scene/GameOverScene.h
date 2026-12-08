@@ -11,67 +11,71 @@
 #include <memory>
 #include <wrl.h>
 
-// ゲームオーバーシーン
-class GameOverScene : public BaseScene {
+/// <summary>
+/// ゲームオーバー画面の演出表示およびリスタート／タイトル遷移を管理するシーンクラス。
+/// </summary>
+class GameOverScene : public myEngine::BaseScene {
 public:
+    /// <summary>
+    /// ゲームオーバーシーンの初期化・終了・更新・描画を行います。
+    /// </summary>
     void Initialize() override;
     void Finalize() override;
     void Update() override;
     void Draw() override;
 
 private:
-    Input* input_ = nullptr;
-    GraphicsPipeline* graphicsPipeline_ = nullptr;
-    std::unique_ptr<Camera> camera_;
-    std::unique_ptr<Model> gameOverModel_;
-
-    Microsoft::WRL::ComPtr<ID3D12Resource> transformResource_;
-    TransformationMatrix* transformData_ = nullptr;
+    myEngine::Input* input_ = nullptr;
+    myEngine::GraphicsPipeline* graphicsPipeline_ = nullptr;
+    std::unique_ptr<myEngine::Camera> camera_;
 
     Microsoft::WRL::ComPtr<ID3D12Resource> directionalLightResource_;
-    DirectionalLight* directionalLightData_ = nullptr;
+    myEngine::DirectionalLight* directionalLightData_ = nullptr;
 
+    /// <summary>
+    /// カメラワールド座標用の定数バッファ構造体。
+    /// </summary>
     struct CameraDataCB {
-        Vector3 worldPosition;
+        myEngine::Vector3 worldPosition;
         float padding;
     };
     Microsoft::WRL::ComPtr<ID3D12Resource> cameraResource_;
     CameraDataCB* cameraDataCB_ = nullptr;
 
     // プレイヤーモデル描画用
-    std::unique_ptr<Model> playerModel_;
+    std::unique_ptr<myEngine::Model> playerModel_;
     Microsoft::WRL::ComPtr<ID3D12Resource> playerTransformResource_;
-    TransformationMatrix* playerTransformData_ = nullptr;
+    myEngine::TransformationMatrix* playerTransformData_ = nullptr;
 
     // 床モデル描画用
-    std::unique_ptr<Model> floorModel_;
+    std::unique_ptr<myEngine::Model> floorModel_;
     Microsoft::WRL::ComPtr<ID3D12Resource> floorTransformResource_;
-    TransformationMatrix* floorTransformData_ = nullptr;
-
-    // 選択UI用モデル
-    std::unique_ptr<Model> titleheModel_;
-    std::unique_ptr<Model> restartModel_;
-    Microsoft::WRL::ComPtr<ID3D12Resource> titleheTransformResource_;
-    TransformationMatrix* titleheTransformData_ = nullptr;
-    Microsoft::WRL::ComPtr<ID3D12Resource> restartTransformResource_;
-    TransformationMatrix* restartTransformData_ = nullptr;
+    myEngine::TransformationMatrix* floorTransformData_ = nullptr;
 
     // 白フラッシュ用スプライト
-    std::unique_ptr<Sprite> whiteFlashSprite_;
+    std::unique_ptr<myEngine::Sprite> whiteFlashSprite_;
 
     // 統一2D UIスプライト（GameOverロゴ、左右選択ボタン、下部PushSpace案内、カーソル）
-    std::unique_ptr<Sprite> gameOverLogoSprite_;
-    std::unique_ptr<Sprite> pushSpaceSprite_;
-    std::unique_ptr<Sprite> restartSprite_;
-    std::unique_ptr<Sprite> titleSprite_;
-    std::unique_ptr<Sprite> selectArrowSprites_[4];
+    std::unique_ptr<myEngine::Sprite> gameOverLogoSprite_;
+    std::unique_ptr<myEngine::Sprite> pushSpaceSprite_;
+    std::unique_ptr<myEngine::Sprite> pushRtSprite_;
+    std::unique_ptr<myEngine::Sprite> padRtIconSprite_;
+    std::unique_ptr<myEngine::Sprite> padRtRippleSprite_;
+    std::unique_ptr<myEngine::Sprite> restartSprite_;
+    std::unique_ptr<myEngine::Sprite> titleSprite_;
+    std::unique_ptr<myEngine::Sprite> selectArrowSprites_[4];
 
-    // 選択状態と遷移用変数
+    /// <summary>
+    /// メニュー選択項目種別。
+    /// </summary>
     enum class Selection {
         kRestart,
         kTitlehe
     } selection_ = Selection::kRestart;
 
+    /// <summary>
+    /// ゲームオーバー後の画面遷移状態。
+    /// </summary>
     enum class TransitionPhase {
         kNone,
         kToTitle,
@@ -82,7 +86,9 @@ private:
     float animTimer_ = 0.0f;
     const float kTransitionTime = 1.0f;
 
-    // ── テレビ砂嵐（TV Static）から徐々に明けてGameOver画面になる演出用 ──
+    /// <summary>
+    /// 砂嵐ポストプロセス用の定数バッファ構造体。
+    /// </summary>
     struct RandomParameter {
         float time;
         float noiseScale;
@@ -91,7 +97,7 @@ private:
         float isMultiplyNoise;
         float padding[3];
     };
-    std::unique_ptr<PostProcess> postProcess_;
+    std::unique_ptr<myEngine::PostProcess> postProcess_;
     Microsoft::WRL::ComPtr<ID3D12Resource> randomParamResource_;
     RandomParameter* randomParamData_ = nullptr;
     float staticClearTimer_ = 0.0f;

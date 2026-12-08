@@ -9,6 +9,8 @@
 #include "externals/imgui/imgui_impl_dx12.h"
 #endif
 
+using namespace myEngine;
+
 
 void Game::Initialize() {
     Framework::Initialize();

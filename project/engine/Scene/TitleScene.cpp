@@ -11,6 +11,8 @@
 #define M_PI 3.14159265358979323846f
 #endif
 
+using namespace myEngine;
+
 void TitleScene::Initialize() {
     // 前のシーンのリソースを即座に解放
     SceneManager::GetInstance()->ClearPreviousScene();
@@ -42,6 +44,7 @@ void TitleScene::Initialize() {
     TextureManager::GetInstance()->LoadTexture("Title/spider_emblem.png");
     TextureManager::GetInstance()->LoadTexture("Title/title_logo.png");
     TextureManager::GetInstance()->LoadTexture("Title/push_space.png");
+    TextureManager::GetInstance()->LoadTexture("Title/push_rt.png");
     TextureManager::GetInstance()->LoadTexture("circle2.png");
     TextureManager::GetInstance()->LoadTexture("test.dds"); // 環境マップ用
 
@@ -149,6 +152,9 @@ void TitleScene::Initialize() {
     spiderEmblemSprite_ = Sprite::Create("Title/spider_emblem.png", { 0.0f, 0.0f });
     titleLogoSprite_ = Sprite::Create("Title/title_logo.png", { 0.0f, 0.0f });
     pushSpaceSprite_ = Sprite::Create("Title/push_space.png", { 0.0f, 0.0f });
+    pushRtSprite_ = Sprite::Create("Title/push_rt.png", { 0.0f, 0.0f });
+    padRtIconSprite_ = Sprite::Create("ui/pad_rt.png", { 0.0f, 0.0f });
+    padRtRippleSprite_ = Sprite::Create("circle2.png", { 0.0f, 0.0f });
 }
 
 void TitleScene::Finalize() {
@@ -338,8 +344,8 @@ void TitleScene::Update() {
     if (inputDelay_ > 0) {
         inputDelay_--;
     } else if (!isTransitioningToGame_) {
-        // SPACEキーまたはENTERキー押下でブースト加速＆斜め斬撃画面遷移を開始
-        if (input_->IsKeyTriggered(DIK_SPACE) || input_->IsKeyTriggered(DIK_RETURN)) {
+        // SPACEキーまたはENTERキーまたはRT押下でブースト加速＆斜め斬撃画面遷移を開始
+        if (input_->IsKeyTriggered(DIK_SPACE) || input_->IsKeyTriggered(DIK_RETURN) || input_->IsRightTriggerTriggered()) {
             isTransitioningToGame_ = true;
             transitionTimer_ = 0.0f;
             if (gameplayScene_) {
@@ -375,22 +381,11 @@ void TitleScene::Draw() {
     Matrix4x4 projectionSprite = MakeOrthographicMatrix(-halfClientW, halfClientH, halfClientW, -halfClientH, 0.0f, 100.0f);
     Matrix4x4 viewProjSprite = Multiply(MakeIdentity4x4(), projectionSprite);
 
-    // 中心基準＆任意のZ回転でスプライトを描画するヘルパーラムダ
+    // 中心基準＆任意のZ回転でスプライトを描画する共通ヘルパー呼び出し
     auto drawCenteredSprite = [&](Sprite* spr, float cx, float cy, float w, float h, float rotZ, const Vector4& col) {
-        if (!spr || w <= 0.1f || h <= 0.1f || col.w <= 0.001f) return;
-        float sx = w;
-        float sy = -h; // 正射影(+Yが上)での上下反転補正
-        float cosR = std::cos(rotZ);
-        float sinR = std::sin(rotZ);
-        spr->transform.scale = { sx, sy, 1.0f };
-        spr->transform.rotate = { 0.0f, 0.0f, rotZ };
-        spr->transform.translate = {
-            cx - (0.5f * sx * cosR + 0.5f * sy * sinR),
-            cy - (-0.5f * sx * sinR + 0.5f * sy * cosR),
-            0.0f
-        };
-        spr->SetColor(col);
-        spr->Draw(commandList, viewProjSprite);
+        if (spr) {
+            spr->DrawCentered(commandList, viewProjSprite, cx, cy, w, h, rotZ, col);
+        }
     };
 
     float t = titleAnimTimer_;
@@ -435,13 +430,28 @@ void TitleScene::Draw() {
             drawCenteredSprite(titleLogoSprite_.get(), titleScreenX, titleScreenY + floatY, logoW, logoH, 0.0f, { 1.0f, 1.0f, 1.0f, barOpen });
         }
 
-        // (4) 画面下部の「PUSH TO SPACE」案内（ゆっくり呼吸するように明滅）
-        if (pushSpaceSprite_ && barOpen > 0.3f) {
-            float pulseAlpha = (0.55f + 0.45f * std::sin(t * 2.6f)) * barOpen;
-            const float pushW = 460.0f;
-            const float pushH = pushW * (84.0f / 720.0f);
+        // (4) 画面下部の「PUSH TO SPACE / 動くRTボタン」案内
+        const bool isPadConnected = (input_ && input_->IsControllerConnected());
+        if (barOpen > 0.3f) {
             const float pushY = -halfClientH + 74.0f;
-            drawCenteredSprite(pushSpaceSprite_.get(), 0.0f, pushY, pushW, pushH, 0.0f, { 1.0f, 1.0f, 1.0f, pulseAlpha });
+            if (isPadConnected && pushRtSprite_ && padRtIconSprite_) {
+                float pulseAlpha = (0.72f + 0.28f * std::sin(t * 2.6f)) * barOpen;
+                const float bannerW = 540.0f;
+                const float bannerH = bannerW * (84.0f / 720.0f);
+                drawCenteredSprite(pushRtSprite_.get(), 0.0f, pushY, bannerW, bannerH, 0.0f, { 1.0f, 1.0f, 1.0f, pulseAlpha });
+
+                // 共通UIヘルパーによる押し込み＆波紋アニメーション付きRTボタン描画
+                Sprite::DrawAnimatedRtPrompt(
+                    commandList, viewProjSprite,
+                    padRtIconSprite_.get(), padRtRippleSprite_.get(),
+                    0.0f, pushY, t, barOpen,
+                    input_->GetRightTrigger(), input_->IsRightTriggerPressed());
+            } else if (pushSpaceSprite_) {
+                float pulseAlpha = (0.55f + 0.45f * std::sin(t * 2.6f)) * barOpen;
+                const float pushW = 460.0f;
+                const float pushH = pushW * (84.0f / 720.0f);
+                drawCenteredSprite(pushSpaceSprite_.get(), 0.0f, pushY, pushW, pushH, 0.0f, { 1.0f, 1.0f, 1.0f, pulseAlpha });
+            }
         }
     }
 }

@@ -9,12 +9,17 @@
 #include "externals/imgui/imgui_impl_win32.h"
 #endif
 
+namespace myEngine {
+
 ImGuiManager* ImGuiManager::GetInstance()
 {
 	static ImGuiManager instance;
 	return &instance;
 }
 
+/// <summary>
+/// USE_IMGUI 無効時に宣言整合を保つための ImGui DX12 初期化情報ダミー構造体。
+/// </summary>
 struct ImGui_ImplDX12_InitInfo
 {
 	ID3D12Device* Device = nullptr;
@@ -100,3 +105,5 @@ void ImGuiManager::Draw()
 	ImGui_ImplDX12_RenderDrawData(ImGui::GetDrawData(), commandList);
 #endif
 }
+
+} // namespace myEngine

@@ -5,7 +5,9 @@
 #include <filesystem>
 #include <vector>
 
-// D3D12のリソースリークをチェックするための構造体
+/// <summary>
+/// プログラム終了時に D3D12 / DXGI の未解放オブジェクトを検出・報告する構造体。
+/// </summary>
 struct D3DResourceLeakChecker {
     ~D3DResourceLeakChecker() {
         Microsoft::WRL::ComPtr<IDXGIDebug1> debug;
@@ -15,6 +17,9 @@ struct D3DResourceLeakChecker {
     }
 };
 
+/// <summary>
+/// アプリケーションのエントリーポイント。Resources パスを探索して Game を起動します。
+/// </summary>
 int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
     try {
         // 実行ファイルの場所を取得

@@ -7,6 +7,8 @@
 // ImGuiのウィンドウプロシージャハンドラの前方宣言
 extern IMGUI_IMPL_API LRESULT ImGui_ImplWin32_WndProcHandler(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lParam);
 
+namespace myEngine {
+
 WinApp* WinApp::GetInstance() {
     static WinApp instance;
     return &instance;
@@ -137,3 +139,5 @@ LRESULT CALLBACK WinApp::WindowProc(HWND hwnd, UINT msg, WPARAM wparam, LPARAM l
 
     return DefWindowProcW(hwnd, msg, wparam, lparam);
 }
+
+} // namespace myEngine

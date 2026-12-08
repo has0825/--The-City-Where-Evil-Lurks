@@ -1,5 +1,7 @@
 #include "Camera.h"
 
+namespace myEngine {
+
 Camera::Camera(int windowWidth, int windowHeight) {
 	// デフォルト値の設定
 	transform_ = {
@@ -63,3 +65,5 @@ void Camera::Update() {
 	// 4. 合成行列 (ViewProjection) を作成
 	viewProjectionMatrix_ = Multiply(viewMatrix_, projectionMatrix_);
 }
+
+} // namespace myEngine

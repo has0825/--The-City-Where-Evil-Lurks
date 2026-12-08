@@ -3,11 +3,22 @@
 #include <string>
 #include <memory>
 
-// 抽象シーン工場
+namespace myEngine {
+
+/// <summary>
+/// シーン生成処理のインターフェースを定義する抽象ファクトリークラス。
+/// </summary>
 class AbstractSceneFactory {
 public:
+    /// <summary>
+    /// 仮想デストラクタ。
+    /// </summary>
     virtual ~AbstractSceneFactory() = default;
 
-    // シーン生成 (純粋仮想関数の戻り値もunique_ptrに変更)
+    /// <summary>
+    /// 指定されたシーン名に対応するシーンインスタンスを生成します。
+    /// </summary>
     virtual std::unique_ptr<BaseScene> CreateScene(const std::string& sceneName) = 0;
 };
+
+} // namespace myEngine

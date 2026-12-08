@@ -1,23 +1,37 @@
 #pragma once
 #include "MathUtil.h"
 
-// カメラクラス
+namespace myEngine {
+
+/// <summary>
+/// 透視投影カメラのトランスフォーム管理と、ビュー・プロジェクション・ビルボード行列の計算を行うクラス。
+/// </summary>
 class Camera {
 public:
-	// コンストラクタ (画面サイズ指定)
+	/// <summary>
+	/// 画面サイズを指定してカメラを生成します。
+	/// </summary>
+	/// <param name="windowWidth">画面幅（アスペクト比計算用）</param>
+	/// <param name="windowHeight">画面高さ（アスペクト比計算用）</param>
 	Camera(int windowWidth, int windowHeight);
 
-	// 毎フレーム呼ぶ更新処理
+	/// <summary>
+	/// 毎フレーム各種行列を再計算します。
+	/// </summary>
 	void Update();
 
-	// --- セッター ---
+	/// <summary>
+	/// カメラの座標・回転・視野角・注視ターゲットを設定します。
+	/// </summary>
 	void SetTranslate(const Vector3& translate) { transform_.translate = translate; }
 	void SetRotate(const Vector3& rotate) { transform_.rotate = rotate; }
 	void SetFov(float fov) { fov_ = fov; }
 	void SetTarget(const Vector3* target) { target_ = target; }
 	void ClearTarget() { target_ = nullptr; }
 
-	// --- ゲッター ---
+	/// <summary>
+	/// 計算済みの各種行列およびトランスフォームを取得します。
+	/// </summary>
 	const Matrix4x4& GetViewProjectionMatrix() const { return viewProjectionMatrix_; }
 	const Matrix4x4& GetBillboardMatrix() const { return billboardMatrix_; }
 	const Matrix4x4& GetViewMatrix() const { return viewMatrix_; }
@@ -25,7 +39,9 @@ public:
 	const Vector3& GetTranslate() const { return transform_.translate; }
 	const Vector3& GetRotate() const { return transform_.rotate; }
 
-	// 参照渡しで座標を直接操作可能にする
+	/// <summary>
+	/// トランスフォームを参照で取得し、直接操作できるようにします。
+	/// </summary>
 	EulerTransform& GetTransform() { return transform_; }
 
 private:
@@ -41,3 +57,5 @@ private:
 	float nearClip_;
 	float farClip_;
 };
+
+} // namespace myEngine

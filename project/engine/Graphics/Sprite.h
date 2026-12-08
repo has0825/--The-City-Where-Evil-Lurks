@@ -10,23 +10,71 @@
 #include "DataTypes.h"
 #include "TextureManager.h"
 
+namespace myEngine {
+
+/// <summary>
+/// テクスチャ付き2D矩形スプライトの生成・トランスフォーム管理・描画を行うクラス。
+/// </summary>
 class Sprite {
 public:
-    // ★戻り値を unique_ptr に変更
+    /// <summary>
+    /// スプライトを生成・初期化して返します。
+    /// </summary>
+    /// <param name="textureName">TextureManager に登録済みのテクスチャ名</param>
+    /// <param name="position">初期座標</param>
     static std::unique_ptr<Sprite> Create(const std::string& textureName, Vector2 position);
 
+    /// <summary>
+    /// 頂点・マテリアル・WVP用バッファを生成して初期化します。
+    /// </summary>
     void Initialize(const std::string& textureName, Vector2 position);
+
+    /// <summary>
+    /// 毎フレームの更新処理を行います。
+    /// </summary>
     void Update();
+
+    /// <summary>
+    /// 登録テクスチャ、または任意のSRVハンドルを使用してスプライトを描画します。
+    /// </summary>
     void Draw(ID3D12GraphicsCommandList* commandList, const Matrix4x4& viewProjection);
     void DrawCustomSrv(ID3D12GraphicsCommandList* commandList, const Matrix4x4& viewProjection, D3D12_GPU_DESCRIPTOR_HANDLE customSrvHandle, UINT vertexCount = 6, UINT startVertexLocation = 0);
 
-    // 範囲指定で切り取る (左上XY, 幅, 高さ)
+    /// <summary>
+    /// 中央基準の座標・サイズ・Z回転・色を指定してスプライトを描画します。
+    /// </summary>
+    void DrawCentered(ID3D12GraphicsCommandList* commandList, const Matrix4x4& viewProjection, float cx, float cy, float width, float height, float rotZ, const Vector4& color);
+
+    /// <summary>
+    /// 押し込み＆波紋アニメーション付きのRTボタンアイコンを描画します（各シーン共通UI）。
+    /// </summary>
+    static void DrawAnimatedRtPrompt(
+        ID3D12GraphicsCommandList* commandList,
+        const Matrix4x4& viewProjection,
+        Sprite* iconSprite,
+        Sprite* rippleSprite,
+        float cx,
+        float cy,
+        float animTime,
+        float alpha,
+        float rtValue,
+        bool isRtDown,
+        float iconWidth = 48.0f,
+        float iconHeight = 60.0f);
+
+    /// <summary>
+    /// テクスチャの切り取り範囲（左上XY・幅・高さ）を設定します。
+    /// </summary>
     void SetTextureRect(float left, float top, float width, float height);
 
-    // 色・アルファ値の設定
+    /// <summary>
+    /// 描画色（アルファ含む）を設定します。
+    /// </summary>
     void SetColor(const Vector4& color);
 
-    // テクスチャメタデータの取得
+    /// <summary>
+    /// テクスチャのメタデータ（元サイズ等）を取得します。
+    /// </summary>
     const DirectX::TexMetadata& GetMetadata() const { return metadata_; }
 
     EulerTransform transform; // 座標、回転、スケール
@@ -45,3 +93,5 @@ private:
     // テクスチャの元サイズ
     DirectX::TexMetadata metadata_;
 };
+
+} // namespace myEngine

@@ -1,5 +1,7 @@
 #include "Hoge.h"
 
+namespace myEngine {
+
 Hoge::Hoge() {
     // 必須条件：new を排除し make_unique を使用
     fuga_ = std::make_unique<Fuga>();
@@ -13,3 +15,5 @@ void Hoge::Update() {
         fuga_->Update();
     }
 }
+
+} // namespace myEngine

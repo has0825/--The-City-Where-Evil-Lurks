@@ -18,6 +18,8 @@
 #pragma comment(lib, "dxgi.lib")
 #pragma comment(lib, "dxguid.lib")
 
+namespace myEngine {
+
 void Log(std::ostream& os, const std::string& message) {
     os << message << std::endl;
     OutputDebugStringA(message.c_str());
@@ -154,3 +156,5 @@ void Framework::Draw() {}
 bool Framework::IsEndRequest() {
     return winApp_->ProcessMessage();
 }
+
+} // namespace myEngine

@@ -9,6 +9,8 @@
 #define M_PI 3.14159265358979323846f
 #endif
 
+namespace myEngine {
+
 static Vector3 Subtract(const Vector3& v1, const Vector3& v2) {
     return { v1.x - v2.x, v1.y - v2.y, v1.z - v2.z };
 }
@@ -139,6 +141,31 @@ void ParticleManager::Initialize(ID3D12Device* device) {
         smokeParticles_[i].currentTime = 9999.0f;
         smokeParticles_[i].lifeTime = 1.0f;
     }
+
+    // ---------------------------------------------------------
+    // 5. 邪悪なオーラパーティクル用 (通常アルファブレンド・最大256インスタンス)
+    // ---------------------------------------------------------
+    evilAuraInstancingResource_ = CreateBufferResource(device_, sizeof(ParticleForGPU) * kEvilAuraInstanceCount);
+    if (evilAuraInstancingResource_) {
+        evilAuraInstancingResource_->Map(0, nullptr, reinterpret_cast<void**>(&evilAuraInstancingData_));
+    }
+
+    uint32_t evilAuraSrvIndex = SrvManager::GetInstance()->Allocate();
+    evilAuraInstancingSrvHandleGPU_ = SrvManager::GetInstance()->GetGPUDescriptorHandle(evilAuraSrvIndex);
+    if (evilAuraInstancingResource_) {
+        SrvManager::GetInstance()->CreateSRVforStructuredBuffer(
+            evilAuraSrvIndex,
+            evilAuraInstancingResource_.Get(),
+            kEvilAuraInstanceCount,
+            sizeof(ParticleForGPU)
+        );
+    }
+
+    evilAuraParticles_.resize(kEvilAuraInstanceCount);
+    for (uint32_t i = 0; i < kEvilAuraInstanceCount; ++i) {
+        evilAuraParticles_[i].currentTime = 9999.0f;
+        evilAuraParticles_[i].lifeTime = 1.0f;
+    }
 }
 
 void ParticleManager::Update(
@@ -188,6 +215,7 @@ void ParticleManager::Update(
         }
     };
 
+    activeParticleCount_ = 0;
     for (uint32_t i = 0; i < kNumInstances; ++i) {
         bool isStardust = (isFighterMode && i >= kNumInstances / 2);
 
@@ -203,9 +231,10 @@ void ParticleManager::Update(
                     particles_[i] = MakeNewParticle(50, jetPos, cameraZ, fighterWorldPos, isBoosting, jetDirection, playerSpeed); // 50: kTypeJetExhaust
                 }
             } else {
-                // デモモードなど非戦闘機モードでは自動リポップさせず、非表示状態を維持する
+                // 非戦闘機モードで寿命切れの個体は行列計算・GPU転送をスキップ
                 particles_[i].color.w = 0.0f;
                 particles_[i].currentTime = particles_[i].lifeTime;
+                continue;
             }
         }
 
@@ -349,13 +378,15 @@ void ParticleManager::Update(
             worldMatrix = MakeAffineMatrix(finalScale, particles_[i].rotate, particles_[i].position);
         }
 
-        instancingData_[i].World = worldMatrix;
-        instancingData_[i].WVP = Multiply(worldMatrix, viewProjectionMatrix);
-        instancingData_[i].color = particles_[i].color;
-        instancingData_[i].uvTransform = particles_[i].uvTransform;
+        uint32_t outIdx = activeParticleCount_++;
+        instancingData_[outIdx].World = worldMatrix;
+        instancingData_[outIdx].WVP = Multiply(worldMatrix, viewProjectionMatrix);
+        instancingData_[outIdx].color = particles_[i].color;
+        instancingData_[outIdx].uvTransform = particles_[i].uvTransform;
     }
 
-    // ── 2. リングパーティクルの更新 ──
+    // ── 2. リングパーティクルの更新（生存分のみ詰めてGPU転送） ──
+    activeRingCount_ = 0;
     for (uint32_t i = 0; i < kRingInstanceCount; ++i) {
         if (ringParticles_[i].currentTime < ringParticles_[i].lifeTime) {
             ringParticles_[i].currentTime += deltaTime;
@@ -371,16 +402,16 @@ void ParticleManager::Update(
             ringParticles_[i].uvTransform = MakeAffineMatrix(Vector3{1.0f, 1.0f, 1.0f}, Vector3{0.0f, 0.0f, 0.0f}, Vector3{0.0f, uvScrollV, 0.0f});
 
             Matrix4x4 worldMatrix = MakeAffineMatrix(ringParticles_[i].scale, ringParticles_[i].rotate, ringParticles_[i].position);
-            ringInstancingData_[i].World = worldMatrix;
-            ringInstancingData_[i].WVP = Multiply(worldMatrix, viewProjectionMatrix);
-            ringInstancingData_[i].color = ringParticles_[i].color;
-            ringInstancingData_[i].uvTransform = ringParticles_[i].uvTransform;
-        } else {
-            ringInstancingData_[i].color.w = 0.0f;
+            uint32_t outIdx = activeRingCount_++;
+            ringInstancingData_[outIdx].World = worldMatrix;
+            ringInstancingData_[outIdx].WVP = Multiply(worldMatrix, viewProjectionMatrix);
+            ringInstancingData_[outIdx].color = ringParticles_[i].color;
+            ringInstancingData_[outIdx].uvTransform = ringParticles_[i].uvTransform;
         }
     }
 
-    // ── 3. シリンダーパーティクルの更新 ──
+    // ── 3. シリンダーパーティクルの更新（生存分のみ詰めてGPU転送） ──
+    activeCylinderCount_ = 0;
     for (uint32_t i = 0; i < kCylinderInstanceCount; ++i) {
         if (cylinderParticles_[i].currentTime < cylinderParticles_[i].lifeTime) {
             cylinderParticles_[i].currentTime += deltaTime;
@@ -392,24 +423,18 @@ void ParticleManager::Update(
             cylinderParticles_[i].uvTransform = MakeAffineMatrix(Vector3{1.0f, -1.0f, 1.0f}, Vector3{0.0f, 0.0f, 0.0f}, Vector3{uvScrollU, 1.0f, 0.0f});
 
             Matrix4x4 worldMatrix = MakeAffineMatrix(cylinderParticles_[i].scale, cylinderParticles_[i].rotate, cylinderParticles_[i].position);
-            cylinderInstancingData_[i].World = worldMatrix;
-            cylinderInstancingData_[i].WVP = Multiply(worldMatrix, viewProjectionMatrix);
-            cylinderInstancingData_[i].color = cylinderParticles_[i].color;
-            cylinderInstancingData_[i].uvTransform = cylinderParticles_[i].uvTransform;
-        } else {
-            cylinderInstancingData_[i].color.w = 0.0f;
+            uint32_t outIdx = activeCylinderCount_++;
+            cylinderInstancingData_[outIdx].World = worldMatrix;
+            cylinderInstancingData_[outIdx].WVP = Multiply(worldMatrix, viewProjectionMatrix);
+            cylinderInstancingData_[outIdx].color = cylinderParticles_[i].color;
+            cylinderInstancingData_[outIdx].uvTransform = cylinderParticles_[i].uvTransform;
         }
     }
 
-    // ── 4. 火事煙パーティクルの更新 ──
+    // ── 4. 火事煙パーティクルの更新（生存分のみ詰めてGPU転送） ──
+    activeSmokeCount_ = 0;
     for (uint32_t i = 0; i < kSmokeInstanceCount; ++i) {
         if (smokeParticles_[i].currentTime >= smokeParticles_[i].lifeTime) {
-            if (smokeInstancingData_) {
-                smokeInstancingData_[i].World = MakeIdentity4x4();
-                smokeInstancingData_[i].WVP = MakeIdentity4x4();
-                smokeInstancingData_[i].color = { 0.0f, 0.0f, 0.0f, 0.0f };
-                smokeInstancingData_[i].uvTransform = MakeIdentity4x4();
-            }
             continue;
         }
 
@@ -445,10 +470,59 @@ void ParticleManager::Update(
         worldMatrix.m[3][2] = smokeParticles_[i].position.z;
 
         if (smokeInstancingData_) {
-            smokeInstancingData_[i].World = worldMatrix;
-            smokeInstancingData_[i].WVP = Multiply(worldMatrix, viewProjectionMatrix);
-            smokeInstancingData_[i].color = smokeParticles_[i].color;
-            smokeInstancingData_[i].uvTransform = smokeParticles_[i].uvTransform;
+            uint32_t outIdx = activeSmokeCount_++;
+            smokeInstancingData_[outIdx].World = worldMatrix;
+            smokeInstancingData_[outIdx].WVP = Multiply(worldMatrix, viewProjectionMatrix);
+            smokeInstancingData_[outIdx].color = smokeParticles_[i].color;
+            smokeInstancingData_[outIdx].uvTransform = smokeParticles_[i].uvTransform;
+        }
+    }
+
+    // ── 5. 邪悪なオーラパーティクル更新（生存分のみ詰めてGPU転送） ──
+    static float s_evilAuraGlobalTime = 0.0f;
+    s_evilAuraGlobalTime += deltaTime;
+    activeEvilAuraCount_ = 0;
+
+    for (uint32_t i = 0; i < kEvilAuraInstanceCount; ++i) {
+        if (evilAuraParticles_[i].currentTime >= evilAuraParticles_[i].lifeTime) {
+            continue;
+        }
+
+        auto& p = evilAuraParticles_[i];
+        p.currentTime += deltaTime;
+        float tNorm = std::clamp(p.currentTime / p.lifeTime, 0.0f, 1.0f);
+
+        // 腕に追従しつつゆっくり上へ立ち昇る
+        p.position.x += p.velocity.x * deltaTime;
+        p.position.y += (p.velocity.y + 4.5f * tNorm) * deltaTime;
+        p.position.z += p.velocity.z * deltaTime;
+
+        float riseCurve = std::sin(tNorm * 3.14159265f);
+        float scX = p.startScale * (0.85f + 0.30f * riseCurve);
+        float scY = p.endScale   * (0.90f + 0.38f * tNorm);
+        Vector3 finalScale = { scX, scY, 1.0f };
+
+        float fadeIn  = std::clamp(tNorm / 0.18f, 0.0f, 1.0f);
+        float fadeOut = std::pow(1.0f - tNorm, 1.25f);
+        float alpha   = fadeIn * fadeOut;
+
+        float shaderTime = s_evilAuraGlobalTime + p.rotate.y * 0.7f;
+        float intensity  = 1.15f + 0.20f * std::sin(s_evilAuraGlobalTime * 6.5f + p.rotate.y);
+        p.color = { shaderTime, p.rotate.y, intensity, alpha };
+
+        Matrix4x4 scaleMat = Matrix4x4MakeScaleMatrix(finalScale);
+        Matrix4x4 rotZMat = MakeRotateZMatrix(p.rotate.z);
+        Matrix4x4 worldMatrix = Multiply(Multiply(scaleMat, rotZMat), billboardMatrix);
+        worldMatrix.m[3][0] = p.position.x;
+        worldMatrix.m[3][1] = p.position.y;
+        worldMatrix.m[3][2] = p.position.z;
+
+        if (evilAuraInstancingData_) {
+            uint32_t outIdx = activeEvilAuraCount_++;
+            evilAuraInstancingData_[outIdx].World = worldMatrix;
+            evilAuraInstancingData_[outIdx].WVP = Multiply(worldMatrix, viewProjectionMatrix);
+            evilAuraInstancingData_[outIdx].color = p.color;
+            evilAuraInstancingData_[outIdx].uvTransform = p.uvTransform;
         }
     }
 }
@@ -466,19 +540,19 @@ void ParticleManager::Draw(
     ID3D12DescriptorHeap* descriptorHeaps[] = { SrvManager::GetInstance()->GetDescriptorHeap() };
     commandList->SetDescriptorHeaps(1, descriptorHeaps);
 
-    // 1. 通常 / 回転板ポリゴンの描画
-    if (particleModel) {
-        particleModel->Draw(commandList, kNumInstances, textureSrvHandle, instancingSrvHandleGPU_);
+    // 1. 通常 / 回転板ポリゴンの描画（生存数のみ）
+    if (particleModel && activeParticleCount_ > 0) {
+        particleModel->Draw(commandList, activeParticleCount_, textureSrvHandle, instancingSrvHandleGPU_);
     }
 
-    // 2. リングの描画
-    if (ringModel) {
-        ringModel->Draw(commandList, kRingInstanceCount, gradationSrvHandle, ringInstancingSrvHandleGPU_);
+    // 2. リングの描画（生存数のみ）
+    if (ringModel && activeRingCount_ > 0) {
+        ringModel->Draw(commandList, activeRingCount_, gradationSrvHandle, ringInstancingSrvHandleGPU_);
     }
 
-    // 3. シリンダーの描画
-    if (cylinderModel) {
-        cylinderModel->Draw(commandList, kCylinderInstanceCount, gradationSrvHandle, cylinderInstancingSrvHandleGPU_);
+    // 3. シリンダーの描画（生存数のみ）
+    if (cylinderModel && activeCylinderCount_ > 0) {
+        cylinderModel->Draw(commandList, activeCylinderCount_, gradationSrvHandle, cylinderInstancingSrvHandleGPU_);
     }
 }
 
@@ -486,10 +560,20 @@ void ParticleManager::DrawSmoke(
     ID3D12GraphicsCommandList* commandList,
     Model* particleModel,
     D3D12_GPU_DESCRIPTOR_HANDLE textureSrvHandle) {
-    if (!particleModel) return;
+    if (!particleModel || activeSmokeCount_ == 0) return;
     ID3D12DescriptorHeap* descriptorHeaps[] = { SrvManager::GetInstance()->GetDescriptorHeap() };
     commandList->SetDescriptorHeaps(1, descriptorHeaps);
-    particleModel->Draw(commandList, kSmokeInstanceCount, textureSrvHandle, smokeInstancingSrvHandleGPU_);
+    particleModel->Draw(commandList, activeSmokeCount_, textureSrvHandle, smokeInstancingSrvHandleGPU_);
+}
+
+void ParticleManager::DrawEvilAura(
+    ID3D12GraphicsCommandList* commandList,
+    Model* particleModel,
+    D3D12_GPU_DESCRIPTOR_HANDLE textureSrvHandle) {
+    if (!particleModel || activeEvilAuraCount_ == 0) return;
+    ID3D12DescriptorHeap* descriptorHeaps[] = { SrvManager::GetInstance()->GetDescriptorHeap() };
+    commandList->SetDescriptorHeaps(1, descriptorHeaps);
+    particleModel->Draw(commandList, activeEvilAuraCount_, textureSrvHandle, evilAuraInstancingSrvHandleGPU_);
 }
 
 void ParticleManager::EmitHit(const Vector3& emitterPos) {
@@ -1662,6 +1746,15 @@ void ParticleManager::Clear() {
         smokeParticles_[i].currentTime = smokeParticles_[i].lifeTime;
         smokeParticles_[i].color.w = 0.0f;
     }
+    for (uint32_t i = 0; i < kEvilAuraInstanceCount; ++i) {
+        evilAuraParticles_[i].currentTime = evilAuraParticles_[i].lifeTime;
+        evilAuraParticles_[i].color.w = 0.0f;
+    }
+    activeParticleCount_ = 0;
+    activeRingCount_ = 0;
+    activeCylinderCount_ = 0;
+    activeSmokeCount_ = 0;
+    activeEvilAuraCount_ = 0;
 }
 
 void ParticleManager::EmitMegaRing(const Vector3& emitterPos, const Vector3& color) {
@@ -2175,6 +2268,95 @@ void ParticleManager::EmitColoredSmoke(
     }
 }
 
+void ParticleManager::EmitEvilAura(
+    const Vector3& emitterPos,
+    int count,
+    float scaleFactor,
+    float spreadRadius,
+    const Vector3& inheritVel) {
+    std::uniform_real_distribution<float> dist01(0.0f, 1.0f);
+    std::uniform_real_distribution<float> distAngle(0.0f, 6.2831853f);
+
+    int emitCount = count;
+    for (uint32_t p = 0; p < kEvilAuraInstanceCount && emitCount > 0; ++p) {
+        if (evilAuraParticles_[p].currentTime >= evilAuraParticles_[p].lifeTime) {
+            evilAuraParticles_[p] = {};
+            evilAuraParticles_[p].effectType = 65;
+            evilAuraParticles_[p].type = Particle::Type::kBillboard;
+
+            float ang = distAngle(randomEngine_);
+            float rad = std::sqrt(dist01(randomEngine_)) * spreadRadius;
+            evilAuraParticles_[p].position = {
+                emitterPos.x + std::cos(ang) * rad,
+                emitterPos.y + (dist01(randomEngine_) - 0.35f) * spreadRadius * 0.7f,
+                emitterPos.z + std::sin(ang) * rad
+            };
+
+            evilAuraParticles_[p].velocity = {
+                inheritVel.x + (dist01(randomEngine_) - 0.5f) * 3.5f,
+                inheritVel.y + 8.5f + dist01(randomEngine_) * 9.0f,
+                inheritVel.z + (dist01(randomEngine_) - 0.5f) * 3.5f
+            };
+
+            // シェーダー側でFBM+ドメインワーピングする大きめの流体オーラ板（縦長で腕を包み込む）
+            float widthSc  = (9.5f + dist01(randomEngine_) * 4.5f) * scaleFactor;
+            float heightSc = widthSc * (1.35f + dist01(randomEngine_) * 0.45f);
+            evilAuraParticles_[p].startScale = widthSc;
+            evilAuraParticles_[p].endScale   = heightSc;
+            evilAuraParticles_[p].scale = { widthSc, heightSc, 1.0f };
+
+            evilAuraParticles_[p].rotate = {
+                0.0f,
+                distAngle(randomEngine_),                    // 個体シード位相
+                (dist01(randomEngine_) - 0.5f) * 0.24f       // わずかな傾き
+            };
+            evilAuraParticles_[p].flickerFreq = 6.5f + dist01(randomEngine_) * 5.0f;
+            evilAuraParticles_[p].color = { 0.0f, 0.0f, 1.0f, 0.0f };
+            evilAuraParticles_[p].lifeTime = 0.55f + dist01(randomEngine_) * 0.30f;
+            evilAuraParticles_[p].currentTime = 0.0f;
+
+            // 半分の個体は左右反転して単調さを防ぐ
+            Matrix4x4 uvMat = MakeIdentity4x4();
+            if (dist01(randomEngine_) < 0.5f) {
+                uvMat.m[0][0] = -1.0f;
+                uvMat.m[3][0] = 1.0f;
+            }
+            evilAuraParticles_[p].uvTransform = uvMat;
+            emitCount--;
+        }
+    }
+
+    // 周囲に鮮烈なネオンマゼンタ紫の小さな邪気スパークを少し重ねる（加算ブレンド）
+    int wispCount = (std::max)(1, count / 2);
+    for (uint32_t p = 0; p < kNumInstances && wispCount > 0; ++p) {
+        if (particles_[p].currentTime >= particles_[p].lifeTime) {
+            particles_[p] = {};
+            particles_[p].effectType = 31;
+            particles_[p].type = Particle::Type::kBillboard;
+
+            float ang = distAngle(randomEngine_);
+            float rad = std::sqrt(dist01(randomEngine_)) * (spreadRadius * 1.15f);
+            particles_[p].position = {
+                emitterPos.x + std::cos(ang) * rad,
+                emitterPos.y + (dist01(randomEngine_) - 0.3f) * spreadRadius * 0.8f,
+                emitterPos.z + std::sin(ang) * rad
+            };
+            particles_[p].velocity = {
+                inheritVel.x + (dist01(randomEngine_) - 0.5f) * 6.0f,
+                inheritVel.y + 11.0f + dist01(randomEngine_) * 12.0f,
+                inheritVel.z + (dist01(randomEngine_) - 0.5f) * 6.0f
+            };
+            float sc = (0.75f + dist01(randomEngine_) * 0.75f) * scaleFactor;
+            particles_[p].scale = { sc * 0.65f, sc * 1.85f, 1.0f };
+            particles_[p].color = { 0.96f, 0.14f, 1.0f, 0.95f };
+            particles_[p].lifeTime = 0.28f + dist01(randomEngine_) * 0.22f;
+            particles_[p].currentTime = 0.0f;
+            particles_[p].uvTransform = MakeIdentity4x4();
+            wispCount--;
+        }
+    }
+}
+
 void ParticleManager::BlowAwaySmoke(const Vector3& origin, float pushSpeed) {
     for (uint32_t p = 0; p < kSmokeInstanceCount; ++p) {
         if (smokeParticles_[p].currentTime < smokeParticles_[p].lifeTime && smokeParticles_[p].effectType == 63) {
@@ -2461,4 +2643,6 @@ void ParticleManager::EmitMultiLayerExplosion(const Vector3& emitterPos, float s
             dust->uvTransform = MakeIdentity4x4();
         }
     }
-}
+}
+
+} // namespace myEngine

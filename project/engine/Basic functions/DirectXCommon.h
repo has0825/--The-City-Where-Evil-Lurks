@@ -1,36 +1,50 @@
-﻿#pragma once
+#pragma once
 #include <d3d12.h>
 #include <dxgi1_6.h>
 #include <wrl.h>
 #include <chrono>
 #include <thread>
 
+namespace myEngine {
+
 // 前方宣言
 class WinApp;
 
-// DirectX汎用クラス
+/// <summary>
+/// DirectX12 のデバイス・コマンド・スワップチェーン・深度バッファ・フェンスを一括管理するシングルトンクラス。
+/// </summary>
 class DirectXCommon {
 public:
-    // シングルトンインスタンスの取得
+    /// <summary>
+    /// シングルトンインスタンスを取得します。
+    /// </summary>
     static DirectXCommon* GetInstance();
 
-    // 初期化
+    /// <summary>
+    /// DirectX12 の各種オブジェクトを生成して初期化します。
+    /// </summary>
     void Initialize(WinApp* winApp);
 
-    // 終了処理
+    /// <summary>
+    /// GPU 処理の完了を待機してリソースを解放します。
+    /// </summary>
     void Finalize();
 
-    // 描画前処理
+    /// <summary>
+    /// 1フレームの描画前処理（バリア遷移・クリア）と描画後処理（実行・Present・同期）を行います。
+    /// </summary>
     void PreDraw();
-
-    // 描画後処理
     void PostDraw();
 
-    // FPS固定用
+    /// <summary>
+    /// 60FPS 固定用の時間計測を初期化・更新します。
+    /// </summary>
     void InitializeFixFPS();
     void UpdateFixFPS();
 
-    // ゲッター
+    /// <summary>
+    /// DirectX12 の各種オブジェクト・ハンドル・ディスクリプタサイズを取得します。
+    /// </summary>
     ID3D12Device* GetDevice() const { return device_.Get(); }
     ID3D12GraphicsCommandList* GetCommandList() const { return commandList_.Get(); }
     ID3D12CommandQueue* GetCommandQueue() const { return commandQueue_.Get(); }
@@ -47,13 +61,20 @@ public:
     D3D12_CPU_DESCRIPTOR_HANDLE GetRenderTextureRtvHandle() const { return rtvHandles_[2]; }
     ID3D12Resource* GetDepthStencilResource() const { return depthStencilResource_.Get(); }
 
-    // 深度バッファのリソース状態を安全に遷移させる
+    /// <summary>
+    /// 深度バッファのリソース状態を安全に遷移させます。
+    /// </summary>
     void TransitionDepthStencilState(D3D12_RESOURCE_STATES newState);
 
-    // デスクリプタヒープ生成
+    /// <summary>
+    /// 指定タイプのディスクリプタヒープを生成します。
+    /// </summary>
     Microsoft::WRL::ComPtr<ID3D12DescriptorHeap> CreateDescriptorHeap(
         D3D12_DESCRIPTOR_HEAP_TYPE type, UINT numDescriptors, bool shaderVisible);
 
+    /// <summary>
+    /// バックバッファのクリアカラーを設定します。
+    /// </summary>
     void SetClearColor(float r, float g, float b, float a) {
         clearColor_[0] = r;
         clearColor_[1] = g;
@@ -67,6 +88,9 @@ private:
     DirectXCommon(const DirectXCommon&) = delete;
     const DirectXCommon& operator=(const DirectXCommon&) = delete;
 
+    /// <summary>
+    /// デバイス・コマンドキュー・スワップチェーン・RTV・深度バッファ・フェンスを順に生成します。
+    /// </summary>
     void CreateDevice();
     void CreateCommandQueue();
     void CreateSwapChain(WinApp* winApp);
@@ -106,3 +130,5 @@ private:
     // FPS固定用時間記録
     std::chrono::steady_clock::time_point referenceTime_;
 };
+
+} // namespace myEngine

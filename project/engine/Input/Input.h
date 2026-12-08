@@ -2,79 +2,89 @@
 #include <wrl.h>
 #define DIRECTINPUT_VERSION 0x0800 // DirectInputのバージョン指定
 #include <dinput.h>
+#include <Xinput.h>
 #include <cstdint>
 #include "MathTypes.h"
+
+namespace myEngine {
 
 // 前方宣言
 class WinApp;
 
-/**
- * @class Input
- * @brief キーボード入力を管理するクラス (シングルトン)
- * @details DirectInputを使用してキーボードの状態を取得します。
- * Initialize()で初期化し、毎フレーム Update() を呼び出してください。
- */
+/// <summary>
+/// キーボード・マウス・コントローラー(XInput)の入力を管理するシングルトンクラス。
+/// DirectInputおよびXInputを使用して入力状態を取得します。
+/// </summary>
 class Input {
 public:
-    /**
-     * @brief シングルトンインスタンスの取得
-     * @return Inputクラスの静的インスタンス
-     */
+    /// <summary>シングルトンインスタンスを取得する。</summary>
     static Input* GetInstance();
 
-    /**
-     * @brief 初期化処理
-     * @param winApp WinAppのインスタンス (ウィンドウハンドルとインスタンスハンドル取得用)
-     */
+    /// <summary>DirectInputおよび入力デバイスを初期化する。</summary>
     void Initialize(WinApp* winApp);
 
-    /**
-     * @brief 終了処理
-     */
+    /// <summary>入力システムの終了処理を行う。</summary>
     void Finalize();
 
-    /**
-     * @brief 毎フレーム処理
-     * @details キーボードの状態をポーリングし、内部バッファを更新します。
-     * ゲームループの先頭で呼び出してください。
-     */
+    /// <summary>毎フレームの入力状態をポーリングし、内部バッファを更新する。</summary>
     void Update();
 
     // --- 条件判定のための bool 型関数 ---
 
-    /**
-     * @brief キーが押されているか (プレス)
-     * @param keyCode DIK_SPACE や DIK_A などのDirectInputキーコード
-     * @return 押されていれば true
-     */
+    /// <summary>指定キーが押されているか（プレス）を判定する。</summary>
     bool IsKeyPressed(uint8_t keyCode);
 
-    /**
-     * @brief キーが押された瞬間か (トリガー)
-     * @param keyCode DIK_SPACE や DIK_A などのDirectInputキーコード
-     * @return 今フレームで押された瞬間なら true
-     */
+    /// <summary>指定キーが今フレームで押された瞬間か（トリガー）を判定する。</summary>
     bool IsKeyTriggered(uint8_t keyCode);
 
-    /**
-     * @brief キーが離された瞬間か (リリース)
-     * @param keyCode DIK_SPACE や DIK_A などのDirectInputキーコード
-     * @return 今フレームで離された瞬間なら true
-     */
+    /// <summary>指定キーが今フレームで離された瞬間か（リリース）を判定する。</summary>
     bool IsKeyReleased(uint8_t keyCode);
 
-    // ===========================================
-    // ★追加: マウスボタン・座標の判定
-    // buttonNumber: 0=左クリック, 1=右クリック, 2=中クリック
-    // ===========================================
+    /// <summary>マウスボタン（0:左, 1:右, 2:中）のプレス・トリガー・リリースを判定する。</summary>
     bool IsMousePressed(int buttonNumber);
     bool IsMouseTriggered(int buttonNumber);
     bool IsMouseReleased(int buttonNumber);
+
+    /// <summary>マウスのウィンドウ内クライアント座標を取得する。</summary>
     Vector2 GetMousePosition() const { return mousePos_; }
+
+    /// <summary>今フレームのマウスホイール回転量を取得する。</summary>
     int32_t GetWheelDelta() const { return wheelDelta_; }
 
+    /// <summary>XInputコントローラーが接続されているかを判定する。</summary>
+    bool IsControllerConnected() const { return isPadConnected_; }
+
+    /// <summary>コントローラーボタンのプレス・トリガー・リリースを判定する。</summary>
+    bool IsPadButtonPressed(uint16_t button) const;
+    bool IsPadButtonTriggered(uint16_t button) const;
+    bool IsPadButtonReleased(uint16_t button) const;
+
+    /// <summary>左右トリガーのアナログ入力値（0.0f〜1.0f）を取得する。</summary>
+    float GetLeftTrigger() const { return leftTrigger_; }
+    float GetRightTrigger() const { return rightTrigger_; }
+
+    /// <summary>左トリガーのデジタルプレス・トリガー・リリースを判定する。</summary>
+    bool IsLeftTriggerPressed() const { return leftTriggerPressed_; }
+    bool IsLeftTriggerTriggered() const { return leftTriggerPressed_ && !prevLeftTriggerPressed_; }
+    bool IsLeftTriggerReleased() const { return !leftTriggerPressed_ && prevLeftTriggerPressed_; }
+
+    /// <summary>右トリガーのデジタルプレス・トリガー・リリースを判定する。</summary>
+    bool IsRightTriggerPressed() const { return rightTriggerPressed_; }
+    bool IsRightTriggerTriggered() const { return rightTriggerPressed_ && !prevRightTriggerPressed_; }
+    bool IsRightTriggerReleased() const { return !rightTriggerPressed_ && prevRightTriggerPressed_; }
+
+    /// <summary>左右スティック入力（-1.0f〜+1.0f、X:右+、Y:上+、デッドゾーン適用済み）を取得する。</summary>
+    Vector2 GetLeftStick() const { return leftStick_; }
+    Vector2 GetRightStick() const { return rightStick_; }
+
+    /// <summary>左スティックの各方向（左・右・上・下）への倒し込みトリガーを判定する。</summary>
+    bool IsLeftStickLeftTriggered() const;
+    bool IsLeftStickRightTriggered() const;
+    bool IsLeftStickUpTriggered() const;
+    bool IsLeftStickDownTriggered() const;
+
 private:
-    // シングルトンにするためのプライベートコンストラクタ
+    /// <summary>シングルトン用のコンストラクタ・デストラクタおよびコピー禁止定義。</summary>
     Input() = default;
     ~Input() = default;
     Input(const Input&) = delete;
@@ -101,4 +111,20 @@ private:
     int32_t wheelDelta_ = 0;
     // 前回デバイス入力を正常取得できたかどうかのフラグ
     bool wasAcquired_ = false;
+
+    // コントローラー (XInput) の状態
+    bool isPadConnected_ = false;
+    XINPUT_STATE padState_{};
+    XINPUT_STATE prevPadState_{};
+    float leftTrigger_ = 0.0f;
+    float rightTrigger_ = 0.0f;
+    bool leftTriggerPressed_ = false;
+    bool prevLeftTriggerPressed_ = false;
+    bool rightTriggerPressed_ = false;
+    bool prevRightTriggerPressed_ = false;
+    Vector2 leftStick_ = { 0.0f, 0.0f };
+    Vector2 prevLeftStick_ = { 0.0f, 0.0f };
+    Vector2 rightStick_ = { 0.0f, 0.0f };
 };
+
+} // namespace myEngine

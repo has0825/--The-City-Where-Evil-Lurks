@@ -2,22 +2,33 @@
 #include <d3d12.h>
 #include <cstdint> // uint32_t のために必須
 
+namespace myEngine {
+
 // 前方宣言
 class WinApp;
 class DirectXCommon;
 
+/// <summary>ImGuiの初期化・フレーム更新・描画を管理するシングルトンクラス。</summary>
 class ImGuiManager {
 public:
+    /// <summary>シングルトンインスタンスを取得する。</summary>
     static ImGuiManager* GetInstance();
 
-    // 引数名はスニペットに合わせる（型はプロジェクトの WinApp / DirectXCommon）
+    /// <summary>ImGuiの初期化処理を行う。</summary>
     void Initialize(WinApp* winAPI, DirectXCommon* dxBase);
+
+    /// <summary>ImGuiの終了処理を行う。</summary>
     void Finalize();
+
+    /// <summary>ImGuiフレームの開始および終了処理を行う。</summary>
     void Begin();
     void End();
+
+    /// <summary>ImGuiの描画コマンドを発行する。</summary>
     void Draw();
 
 private:
+    /// <summary>シングルトン用のコンストラクタ・デストラクタおよびコピー禁止定義。</summary>
     ImGuiManager() = default;
     ~ImGuiManager() = default;
     ImGuiManager(const ImGuiManager&) = delete;
@@ -31,3 +42,5 @@ private:
     D3D12_CPU_DESCRIPTOR_HANDLE srvHandleCPU_;
     D3D12_GPU_DESCRIPTOR_HANDLE srvHandleGPU_;
 };
+
+} // namespace myEngine

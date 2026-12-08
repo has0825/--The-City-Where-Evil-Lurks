@@ -1,6 +1,8 @@
 #include "SrvManager.h"
 #include <D3D12Util.h>
 
+namespace myEngine {
+
 const uint32_t SrvManager::kMaxSRVCount = 65536;
 
 SrvManager* SrvManager::GetInstance() {
@@ -94,3 +96,5 @@ void SrvManager::SetGraphicsRootDescriptorTable(UINT RootParameterIndex, uint32_
 void SrvManager::SetComputeRootDescriptorTable(UINT RootParameterIndex, uint32_t srvIndex) {
     dxCommon_->GetCommandList()->SetComputeRootDescriptorTable(RootParameterIndex, GetGPUDescriptorHandle(srvIndex));
 }
+
+} // namespace myEngine

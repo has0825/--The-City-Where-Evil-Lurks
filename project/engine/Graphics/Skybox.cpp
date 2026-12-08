@@ -2,6 +2,8 @@
 #include "D3D12Util.h"
 #include "MathUtil.h"
 
+namespace myEngine {
+
 void Skybox::Initialize(ID3D12Device* device) {
     // 頂点データ (内側を向いた箱・36頂点)
     VertexPos vertices[36] = {
@@ -54,3 +56,5 @@ void Skybox::Draw(ID3D12GraphicsCommandList* commandList, const Matrix4x4& wvp, 
 
     commandList->DrawInstanced(36, 1, 0, 0);
 }
+
+} // namespace myEngine

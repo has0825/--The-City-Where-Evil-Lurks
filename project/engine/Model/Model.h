@@ -13,24 +13,36 @@
 
 struct aiNode;
 
+namespace myEngine {
+
+/// <summary>
+/// モデル階層構造におけるノードのローカル行列・名前・子ノードを保持する構造体。
+/// </summary>
 struct Node {
     Matrix4x4 localMatrix = MakeIdentity4x4();
     std::string name;
     std::vector<Node> children;
 };
 
-
-
+/// <summary>
+/// 位置・拡縮アニメーション用のキーフレーム構造体。
+/// </summary>
 struct AnimationKey {
     float time;
     Vector3 value;
 };
 
+/// <summary>
+/// 回転（クォータニオン）アニメーション用のキーフレーム構造体。
+/// </summary>
 struct AnimationRotationKey {
     float time;
     Quaternion value;
 };
 
+/// <summary>
+/// 対象ノードごとの位置・回転・拡縮キー列をまとめたアニメーションチャンネル構造体。
+/// </summary>
 struct AnimationChannel {
     std::string nodeName;
     std::vector<AnimationKey> positionKeys;
@@ -38,6 +50,9 @@ struct AnimationChannel {
     std::vector<AnimationKey> scaleKeys;
 };
 
+/// <summary>
+/// 1クリップ分のアニメーション再生時間・ティックレート・チャンネル一覧を保持する構造体。
+/// </summary>
 struct Animation {
     std::string name;
     float duration;
@@ -48,10 +63,17 @@ struct Animation {
 };
 
 const uint32_t kMaxBones = 128;
+
+/// <summary>
+/// スキニング用ボーン行列配列を格納する定数バッファ構造体。
+/// </summary>
 struct SkinningPalette {
     Matrix4x4 boneMatrices[kMaxBones];
 };
 
+/// <summary>
+/// 複数モデルインスタンス間で共有可能な頂点・インデックス・マテリアル・GPUバッファ構造体。
+/// </summary>
 struct ModelCommonData {
     std::vector<VertexData> vertices;
     std::vector<uint32_t> indices;
@@ -62,8 +84,14 @@ struct ModelCommonData {
     D3D12_INDEX_BUFFER_VIEW indexBufferView{};
 };
 
+/// <summary>
+/// 3Dメッシュの生成・GLTF読み込み・アニメーション更新・各種描画を行うモデルクラス。
+/// </summary>
 class Model {
 public:
+    /// <summary>
+    /// 各種プリミティブ形状および動的リボン・GLTFモデルを生成します。
+    /// </summary>
     static std::unique_ptr<Model> CreateParticleModel(ID3D12Device* device);
     static std::unique_ptr<Model> CreateRingModel(ID3D12Device* device);
     static std::unique_ptr<Model> CreateCylinderModel(ID3D12Device* device);
@@ -73,34 +101,49 @@ public:
     static std::unique_ptr<Model> CreateBoxModel(ID3D12Device* device);
     static std::unique_ptr<Model> LoadGLTF(const std::string& filename, ID3D12Device* device);
 
+    /// <summary>
+    /// コンストラクタ／デストラクタ。
+    /// </summary>
     Model() = default;
     ~Model() = default;
 
+    /// <summary>
+    /// 共有データまたはモデルデータから頂点・インデックス・マテリアルバッファを初期化します。
+    /// </summary>
     void Initialize(ID3D12Device* device, ModelCommonData* commonData);
     void Initialize(const ModelData& modelData, ID3D12Device* device);
 
+    /// <summary>
+    /// 毎フレームの更新処理を行います。
+    /// </summary>
     void Update();
 
+    /// <summary>
+    /// 単独描画・インスタンシング描画・環境マップ付き3Dモデル描画を行います。
+    /// </summary>
     void Draw(ID3D12GraphicsCommandList* commandList);
-
     void Draw(
         ID3D12GraphicsCommandList* commandList,
         UINT instanceCount,
         D3D12_GPU_DESCRIPTOR_HANDLE textureSrvHandle,
         D3D12_GPU_DESCRIPTOR_HANDLE instancingSrvHandle);
-
     void DrawModel(
         ID3D12GraphicsCommandList* commandList,
         D3D12_GPU_DESCRIPTOR_HANDLE textureSrvHandle,
         D3D12_GPU_DESCRIPTOR_HANDLE environmentSrvHandle);
 
+    /// <summary>
+    /// 同形状モデルの連続描画用に頂点・インデックス・テクスチャ設定と実描画を分離して実行します。
+    /// </summary>
     void PrepareDraw(
         ID3D12GraphicsCommandList* commandList,
         D3D12_GPU_DESCRIPTOR_HANDLE textureSrvHandle,
         D3D12_GPU_DESCRIPTOR_HANDLE environmentSrvHandle);
-
     void DrawPrepared(ID3D12GraphicsCommandList* commandList);
 
+    /// <summary>
+    /// GPU スキニング用 SkinCluster を用いてモデルを描画します。
+    /// </summary>
     void DrawSkinningModel(
         ID3D12GraphicsCommandList* commandList,
         const AdvAnim::SkinCluster& skinCluster,
@@ -110,10 +153,21 @@ public:
         D3D12_GPU_VIRTUAL_ADDRESS directionalLightAddress,
         D3D12_GPU_VIRTUAL_ADDRESS cameraAddress);
 
+    /// <summary>
+    /// 環境マップ反射係数・マテリアル色・ライティング有効状態を設定します。
+    /// </summary>
     void SetEnvironmentCoefficient(float coefficient);
     void SetColor(const Vector4& color);
-    void UpdateAnimation(float deltaTime);
     void SetLightingEnabled(bool enabled);
+
+    /// <summary>
+    /// ボーンアニメーションの時刻を進め、スキニング行列を再計算します。
+    /// </summary>
+    void UpdateAnimation(float deltaTime);
+
+    /// <summary>
+    /// 動的シルクリボンメッシュの頂点をカメラ向きビルボードに沿って更新します。
+    /// </summary>
     void UpdateSilkRibbons(
         const Vector3* strandNodes,
         const float* strandWidths,
@@ -122,7 +176,9 @@ public:
         uint32_t nodesPerStrand,
         const Vector3& camPos);
 
-    // ── 高速描画用のゲッターを追加 ──
+    /// <summary>
+    /// 高速描画用の各種バッファビュー・インデックス数・マテリアルリソースを取得します。
+    /// </summary>
     D3D12_VERTEX_BUFFER_VIEW GetVertexBufferView() const { return commonData_ ? commonData_->vertexBufferView : vertexBufferView_; }
     D3D12_INDEX_BUFFER_VIEW GetIndexBufferView() const { return commonData_ ? commonData_->indexBufferView : indexBufferView_; }
     UINT GetIndexCount() const { return commonData_ ? (UINT)commonData_->indices.size() : (UINT)indices_.size(); }
@@ -152,6 +208,11 @@ private:
     uint32_t ribbonMaxStrands_ = 0;
     uint32_t ribbonNodesPerStrand_ = 0;
 
+    /// <summary>
+    /// Assimp のノード階層を再帰読み込みし、スキニング行列を更新します。
+    /// </summary>
     void ReadNodeHierarchy(struct aiNode* node, Node& outNode);
     void ComputeSkinningMatrices(Node& node, const Matrix4x4& parentMatrix);
 };
+
+} // namespace myEngine

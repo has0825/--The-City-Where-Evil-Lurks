@@ -5,6 +5,8 @@
 #include <format>
 #include <fstream>
 
+namespace myEngine {
+
 // 外部で定義された関数のプロトタイプ宣言
 void Log(std::ostream& os, const std::string& message);
 std::string ConvertString(const std::wstring& str);
@@ -257,6 +259,61 @@ void GraphicsPipeline::Initialize(ID3D12Device* device) {
 		smokePsoDesc.SampleMask = D3D12_DEFAULT_SAMPLE_MASK;
 
 		hr = device->CreateGraphicsPipelineState(&smokePsoDesc, IID_PPV_ARGS(&smokeParticlePipelineState_));
+		assert(SUCCEEDED(hr));
+	}
+
+	// --- 邪悪なオーラ専用（FBM＋ドメインワーピング：通常アルファブレンド＆加算グロー）パイプラインステートの作成 ---
+	{
+		Microsoft::WRL::ComPtr<IDxcBlob> auraPSBlob = CompileShader(L"EvilAura.PS.hlsl", L"ps_6_0", dxcUtils.Get(), dxcCompiler.Get(), includeHandler.Get());
+		assert(auraPSBlob != nullptr);
+		Microsoft::WRL::ComPtr<IDxcBlob> auraGlowPSBlob = CompileShader(L"EvilAuraGlow.PS.hlsl", L"ps_6_0", dxcUtils.Get(), dxcCompiler.Get(), includeHandler.Get());
+		assert(auraGlowPSBlob != nullptr);
+
+		// パス1: 通常アルファブレンド（漆黒コア＋鮮烈マゼンタ縁）
+		D3D12_BLEND_DESC auraBlendDesc{};
+		auraBlendDesc.RenderTarget[0].RenderTargetWriteMask = D3D12_COLOR_WRITE_ENABLE_ALL;
+		auraBlendDesc.RenderTarget[0].BlendEnable = TRUE;
+		auraBlendDesc.RenderTarget[0].BlendOp = D3D12_BLEND_OP_ADD;
+		auraBlendDesc.RenderTarget[0].SrcBlend = D3D12_BLEND_SRC_ALPHA;
+		auraBlendDesc.RenderTarget[0].DestBlend = D3D12_BLEND_INV_SRC_ALPHA;
+		auraBlendDesc.RenderTarget[0].BlendOpAlpha = D3D12_BLEND_OP_ADD;
+		auraBlendDesc.RenderTarget[0].SrcBlendAlpha = D3D12_BLEND_ONE;
+		auraBlendDesc.RenderTarget[0].DestBlendAlpha = D3D12_BLEND_INV_SRC_ALPHA;
+
+		D3D12_GRAPHICS_PIPELINE_STATE_DESC auraPsoDesc{};
+		auraPsoDesc.pRootSignature = rootSignature_.Get();
+		auraPsoDesc.InputLayout = inputLayoutDesc;
+		auraPsoDesc.VS = { vertexShaderBlob->GetBufferPointer(), vertexShaderBlob->GetBufferSize() };
+		auraPsoDesc.PS = { auraPSBlob->GetBufferPointer(), auraPSBlob->GetBufferSize() };
+		auraPsoDesc.BlendState = auraBlendDesc;
+		auraPsoDesc.RasterizerState = rasterizerDesc;
+		auraPsoDesc.DepthStencilState = depthStencilDesc;
+		auraPsoDesc.DSVFormat = DXGI_FORMAT_D24_UNORM_S8_UINT;
+		auraPsoDesc.NumRenderTargets = 1;
+		auraPsoDesc.RTVFormats[0] = DXGI_FORMAT_R8G8B8A8_UNORM_SRGB;
+		auraPsoDesc.PrimitiveTopologyType = D3D12_PRIMITIVE_TOPOLOGY_TYPE_TRIANGLE;
+		auraPsoDesc.SampleDesc.Count = 1;
+		auraPsoDesc.SampleMask = D3D12_DEFAULT_SAMPLE_MASK;
+
+		hr = device->CreateGraphicsPipelineState(&auraPsoDesc, IID_PPV_ARGS(&evilAuraPipelineState_));
+		assert(SUCCEEDED(hr));
+
+		// パス2: 加算合成（外周ネオンマゼンタ・ピンク発光ブースト）
+		D3D12_BLEND_DESC auraGlowBlendDesc{};
+		auraGlowBlendDesc.RenderTarget[0].RenderTargetWriteMask = D3D12_COLOR_WRITE_ENABLE_ALL;
+		auraGlowBlendDesc.RenderTarget[0].BlendEnable = TRUE;
+		auraGlowBlendDesc.RenderTarget[0].BlendOp = D3D12_BLEND_OP_ADD;
+		auraGlowBlendDesc.RenderTarget[0].SrcBlend = D3D12_BLEND_ONE;
+		auraGlowBlendDesc.RenderTarget[0].DestBlend = D3D12_BLEND_ONE;
+		auraGlowBlendDesc.RenderTarget[0].BlendOpAlpha = D3D12_BLEND_OP_ADD;
+		auraGlowBlendDesc.RenderTarget[0].SrcBlendAlpha = D3D12_BLEND_ONE;
+		auraGlowBlendDesc.RenderTarget[0].DestBlendAlpha = D3D12_BLEND_ONE;
+
+		D3D12_GRAPHICS_PIPELINE_STATE_DESC auraGlowPsoDesc = auraPsoDesc;
+		auraGlowPsoDesc.PS = { auraGlowPSBlob->GetBufferPointer(), auraGlowPSBlob->GetBufferSize() };
+		auraGlowPsoDesc.BlendState = auraGlowBlendDesc;
+
+		hr = device->CreateGraphicsPipelineState(&auraGlowPsoDesc, IID_PPV_ARGS(&evilAuraGlowPipelineState_));
 		assert(SUCCEEDED(hr));
 	}
 
@@ -1287,3 +1344,5 @@ Microsoft::WRL::ComPtr<IDxcBlob> GraphicsPipeline::CompileShader(
 
 	return shaderBlob;
 }
+
+} // namespace myEngine

@@ -8,6 +8,8 @@
 #include "MathUtil.h"
 #include "SrvManager.h"
 
+namespace myEngine {
+
 namespace AdvAnim {
 
     void ReadNodeHierarchy(aiNode* node, Node& outNode) {
@@ -339,3 +341,5 @@ namespace AdvAnim {
     }
 
 } // namespace AdvAnim
+
+} // namespace myEngine

@@ -3,9 +3,13 @@
 #include <memory>
 #include <string>
 
-// 具体的なシーン工場
-class SceneFactory : public AbstractSceneFactory {
+/// <summary>
+/// アプリケーション固有の各シーンを生成する具象ファクトリークラス。
+/// </summary>
+class SceneFactory : public myEngine::AbstractSceneFactory {
 public:
-    // シーン生成 (戻り値をunique_ptrに変更)
-    std::unique_ptr<BaseScene> CreateScene(const std::string& sceneName) override;
+    /// <summary>
+    /// 指定されたシーン名に対応する具象シーンを生成します。
+    /// </summary>
+    std::unique_ptr<myEngine::BaseScene> CreateScene(const std::string& sceneName) override;
 };

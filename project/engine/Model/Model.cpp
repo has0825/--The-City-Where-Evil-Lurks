@@ -9,6 +9,8 @@
 #include "SrvManager.h"
 #include "GraphicsPipeline.h"
 
+namespace myEngine {
+
 void Model::ReadNodeHierarchy(aiNode* node, Node& outNode) {
     aiMatrix4x4 aiLocalMatrix = node->mTransformation;
     aiLocalMatrix.Transpose();
@@ -427,11 +429,14 @@ std::unique_ptr<Model> Model::CreateBoxModel(ID3D12Device* device) {
     return model;
 }
 
+/// <summary>
+/// GLTF モデルの読み込み結果をキャッシュするためのデータ構造体。
+/// </summary>
 struct GLTFCacheData {
     ModelData modelData;
     Node rootNode;
     std::map<std::string, Bone> bones;
-    std::shared_ptr<Animation> animation;
+    std::unique_ptr<Animation> animation;
 };
 
 static std::map<std::string, GLTFCacheData> s_GLTFCache;
@@ -474,7 +479,9 @@ std::unique_ptr<Model> Model::LoadGLTF(const std::string& filename, ID3D12Device
     for (unsigned int i = 0; i < scene->mNumMeshes; i++) {
         aiMesh* mesh = scene->mMeshes[i];
         
-        // 頂点ごとのウェイト情報を一時保存
+        /// <summary>
+        /// 頂点が参照するボーンインデックスとウェイト値のペア構造体。
+        /// </summary>
         struct Weight {
             uint32_t index;
             float weight;
@@ -582,7 +589,7 @@ std::unique_ptr<Model> Model::LoadGLTF(const std::string& filename, ID3D12Device
     cache.rootNode = model->rootNode;
     cache.bones = model->bones_;
     if (model->animation_) {
-        cache.animation = std::make_shared<Animation>(*model->animation_);
+        cache.animation = std::make_unique<Animation>(*model->animation_);
     }
     s_GLTFCache[filename] = std::move(cache);
 
@@ -1061,3 +1068,5 @@ void Model::SetLightingEnabled(bool enabled) {
         materialResource_->Unmap(0, nullptr);
     }
 }
+
+} // namespace myEngine

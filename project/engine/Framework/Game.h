@@ -2,8 +2,14 @@
 #include "Framework.h"
 #include "SceneFactory.h" // ファクトリーを持つ
 
-class Game : public Framework {
+/// <summary>
+/// アプリケーション全体の初期化・更新・描画とシーン管理の実行を担うゲーム本体クラス。
+/// </summary>
+class Game : public myEngine::Framework {
 public:
+    /// <summary>
+    /// ゲーム全体の初期化・終了・更新・描画を行います。
+    /// </summary>
     void Initialize() override;
     void Finalize() override;
     void Update() override;
