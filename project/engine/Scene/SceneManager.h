@@ -11,18 +11,23 @@ namespace myEngine {
 /// </summary>
 class SceneManager {
 public:
+    /// <summary>make_uniqueからコンストラクタを安全に呼び出すためのパスキー。</summary>
+    class ConstructorKey {
+    private:
+        ConstructorKey() = default;
+        friend class SceneManager;
+    };
+
+    /// <summary>Passkey Idiom 用の公開コンストラクタ（クラス内部からのみ生成可能）。</summary>
+    explicit SceneManager(ConstructorKey) {}
+
     /// <summary>
     /// シングルトンインスタンスを取得します。
     /// </summary>
     static SceneManager* GetInstance();
 
     /// <summary>
-    /// デストラクタ。保持しているシーンを解放します。
-    /// </summary>
-    ~SceneManager();
-
-    /// <summary>
-    /// 現在のシーンの更新・描画を行います。
+    /// 更新処理を行います。
     /// </summary>
     void Update();
     void Draw();
@@ -55,9 +60,12 @@ public:
     BaseScene* GetNextScene() const { return nextScene_.get(); }
 
 private:
-    SceneManager() = default;
+    friend struct std::default_delete<SceneManager>;
+    ~SceneManager();
     SceneManager(const SceneManager&) = delete;
     SceneManager& operator=(const SceneManager&) = delete;
+
+    static std::unique_ptr<SceneManager> sInstance_;
 
 private:
     // 修正: unique_ptr に変更

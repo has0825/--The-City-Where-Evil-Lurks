@@ -1,7 +1,10 @@
 #include "Model.h"
 #include "DirectXCommon.h"
+#include "WinApp.h"
 #include <cassert>
 #include <cstring>
+#include <chrono>
+#include <future>
 #include <windows.h>
 #include <assimp/Importer.hpp>
 #include <assimp/scene.h>
@@ -10,6 +13,12 @@
 #include "GraphicsPipeline.h"
 
 namespace myEngine {
+
+static Microsoft::WRL::ComPtr<ID3D12Resource> CreateDefaultBuffer(
+    ID3D12Device* device,
+    const void* initData,
+    UINT64 byteSize,
+    Microsoft::WRL::ComPtr<ID3D12Resource>& uploadBuffer);
 
 void Model::ReadNodeHierarchy(aiNode* node, Node& outNode) {
     aiMatrix4x4 aiLocalMatrix = node->mTransformation;
@@ -430,10 +439,10 @@ std::unique_ptr<Model> Model::CreateBoxModel(ID3D12Device* device) {
 }
 
 /// <summary>
-/// GLTF モデルの読み込み結果をキャッシュするためのデータ構造体。
+/// GLTF モデルの読み込み結果および共有 GPU バッファをキャッシュするためのデータ構造体。
 /// </summary>
 struct GLTFCacheData {
-    ModelData modelData;
+    std::unique_ptr<ModelCommonData> commonData;
     Node rootNode;
     std::map<std::string, Bone> bones;
     std::unique_ptr<Animation> animation;
@@ -441,159 +450,237 @@ struct GLTFCacheData {
 
 static std::map<std::string, GLTFCacheData> s_GLTFCache;
 
+void Model::ClearCache() {
+    s_GLTFCache.clear();
+}
+
 std::unique_ptr<Model> Model::LoadGLTF(const std::string& filename, ID3D12Device* device) {
+    WinApp::GetInstance()->ProcessMessage();
+
     std::unique_ptr<Model> model = std::make_unique<Model>();
 
-    // キャッシュを検索
+    // キャッシュを検索（GPU バッファごと共有して即座に返す）
     auto it = s_GLTFCache.find(filename);
     if (it != s_GLTFCache.end()) {
         const auto& cache = it->second;
-        model->rootNode = cache.rootNode;
+        model->rootNode_ = cache.rootNode;
         model->bones_ = cache.bones;
         if (cache.animation) {
             model->animation_ = std::make_unique<Animation>(*cache.animation);
         }
-        model->Initialize(cache.modelData, device);
+        model->Initialize(device, cache.commonData.get());
+        model->transform_ = { {1.0f, 1.0f, 1.0f}, {0.0f, 3.1415f, 0.0f}, {0.0f, 0.0f, 0.0f} };
         return model;
     }
 
-    ModelData modelData;
+    // Assimp による巨大な OBJ / glTF の読み込み・解析はワーカースレッドで実行し、
+    // メインスレッドはウィンドウメッセージを処理し続けて「応答なし」を防止する
+    struct ParsedResult {
+        bool success = false;
+        std::string errorMsg;
+        ModelData modelData;
+        Node rootNode;
+        std::map<std::string, Bone> bones;
+        std::unique_ptr<Animation> animation;
+    };
 
-    Assimp::Importer importer;
-    // aiProcess_PreTransformVertices を削除し、ボーン構造を維持する
-    const aiScene* scene = importer.ReadFile(filename,
-        aiProcess_Triangulate | aiProcess_GenNormals | aiProcess_LimitBoneWeights | aiProcess_ConvertToLeftHanded | aiProcess_PopulateArmatureData);
+    auto parseFuture = std::async(std::launch::async, [filename]() -> ParsedResult {
+        ParsedResult res;
 
-    if (!scene || scene->mFlags & AI_SCENE_FLAGS_INCOMPLETE || !scene->mRootNode) {
-        std::string errorMsg = "Assimp Error: " + std::string(importer.GetErrorString()) + "\n";
-        OutputDebugStringA(errorMsg.c_str());
-        return CreateParticleModel(device);
-    }
+        Assimp::Importer importer;
+        const aiScene* scene = importer.ReadFile(filename,
+            aiProcess_Triangulate | aiProcess_GenNormals | aiProcess_LimitBoneWeights | aiProcess_ConvertToLeftHanded | aiProcess_PopulateArmatureData);
 
-    if (scene->mRootNode) {
-        model->ReadNodeHierarchy(scene->mRootNode, model->rootNode);
-    }
+        if (!scene || scene->mFlags & AI_SCENE_FLAGS_INCOMPLETE || !scene->mRootNode) {
+            res.errorMsg = "Assimp Error: " + std::string(importer.GetErrorString()) + "\n";
+            return res;
+        }
 
-    // メッシュの解析
-    uint32_t vertexOffset = 0;
-    for (unsigned int i = 0; i < scene->mNumMeshes; i++) {
-        aiMesh* mesh = scene->mMeshes[i];
-        
-        /// <summary>
-        /// 頂点が参照するボーンインデックスとウェイト値のペア構造体。
-        /// </summary>
-        struct Weight {
-            uint32_t index;
-            float weight;
+        auto readNode = [](aiNode* node, Node& outNode, const auto& self) -> void {
+            aiMatrix4x4 aiLocalMatrix = node->mTransformation;
+            aiLocalMatrix.Transpose();
+            for (int i = 0; i < 4; ++i) {
+                for (int j = 0; j < 4; ++j) {
+                    outNode.localMatrix.m[i][j] = aiLocalMatrix[i][j];
+                }
+            }
+            outNode.name = node->mName.C_Str();
+            outNode.children.resize(node->mNumChildren);
+            for (uint32_t i = 0; i < node->mNumChildren; ++i) {
+                self(node->mChildren[i], outNode.children[i], self);
+            }
         };
-        std::vector<std::vector<Weight>> vertexWeights(mesh->mNumVertices);
 
-        for (unsigned int b = 0; b < mesh->mNumBones; b++) {
-            aiBone* aiBone = mesh->mBones[b];
-            std::string boneName = aiBone->mName.C_Str();
-            
-            Bone bone;
-            bone.name = boneName;
-            bone.index = b;
-            
-            aiMatrix4x4 aiOffset = aiBone->mOffsetMatrix;
-            aiOffset.Transpose();
-            for (int r = 0; r < 4; r++)
-                for (int c = 0; c < 4; c++)
-                    bone.offsetMatrix.m[r][c] = aiOffset[r][c];
+        if (scene->mRootNode) {
+            readNode(scene->mRootNode, res.rootNode, readNode);
+        }
 
-            model->bones_[boneName] = bone;
+        // メッシュの解析
+        uint32_t vertexOffset = 0;
+        for (unsigned int i = 0; i < scene->mNumMeshes; i++) {
+            aiMesh* mesh = scene->mMeshes[i];
 
-            for (unsigned int w = 0; w < aiBone->mNumWeights; w++) {
-                vertexWeights[aiBone->mWeights[w].mVertexId].push_back({ b, aiBone->mWeights[w].mWeight });
+            struct Weight {
+                uint32_t index;
+                float weight;
+            };
+            std::vector<std::vector<Weight>> vertexWeights(mesh->mNumVertices);
+
+            for (unsigned int b = 0; b < mesh->mNumBones; b++) {
+                aiBone* aiBone = mesh->mBones[b];
+                std::string boneName = aiBone->mName.C_Str();
+
+                Bone bone;
+                bone.name = boneName;
+                bone.index = b;
+
+                aiMatrix4x4 aiOffset = aiBone->mOffsetMatrix;
+                aiOffset.Transpose();
+                for (int r = 0; r < 4; r++)
+                    for (int c = 0; c < 4; c++)
+                        bone.offsetMatrix.m[r][c] = aiOffset[r][c];
+
+                res.bones[boneName] = bone;
+
+                for (unsigned int w = 0; w < aiBone->mNumWeights; w++) {
+                    vertexWeights[aiBone->mWeights[w].mVertexId].push_back({ b, aiBone->mWeights[w].mWeight });
+                }
+            }
+
+            // 頂点解析
+            size_t prevSize = res.modelData.vertices.size();
+            res.modelData.vertices.resize(prevSize + mesh->mNumVertices);
+            for (unsigned int v = 0; v < mesh->mNumVertices; v++) {
+                aiVector3D& position = mesh->mVertices[v];
+                aiVector3D normal = mesh->HasNormals() ? mesh->mNormals[v] : aiVector3D(0.0f, 1.0f, 0.0f);
+                aiVector3D texcoord = mesh->HasTextureCoords(0) ? mesh->mTextureCoords[0][v] : aiVector3D(0.0f, 0.0f, 0.0f);
+
+                VertexData& vertex = res.modelData.vertices[prevSize + v];
+                vertex = {};
+                vertex.position = { position.x, position.y, position.z, 1.0f };
+                vertex.normal = { normal.x, normal.y, normal.z };
+                vertex.texcoord = { texcoord.x, texcoord.y };
+
+                const auto& weights = vertexWeights[v];
+                for (size_t w = 0; w < weights.size() && w < 4; w++) {
+                    vertex.jointIndices[w] = weights[w].index;
+                    vertex.jointWeights[w] = weights[w].weight;
+                }
+            }
+
+            // インデックス解析
+            res.modelData.indices.reserve(res.modelData.indices.size() + mesh->mNumFaces * 3);
+            for (unsigned int j = 0; j < mesh->mNumFaces; j++) {
+                aiFace& face = mesh->mFaces[j];
+                assert(face.mNumIndices == 3);
+                for (unsigned int k = 0; k < face.mNumIndices; k++) {
+                    res.modelData.indices.push_back(face.mIndices[k] + vertexOffset);
+                }
+            }
+
+            vertexOffset += mesh->mNumVertices;
+        }
+
+        if (res.modelData.vertices.empty()) {
+            res.errorMsg = "Model Error: No vertices found in model file: " + filename + "\n";
+            return res;
+        }
+
+        // アニメーションの読み込み（最初の1つ）
+        if (scene->mNumAnimations > 0) {
+            aiAnimation* aiAnim = scene->mAnimations[0];
+            res.animation = std::make_unique<Animation>();
+            res.animation->name = aiAnim->mName.C_Str();
+            float ticksPerSecond = (float)aiAnim->mTicksPerSecond != 0 ? (float)aiAnim->mTicksPerSecond : 24.0f;
+            res.animation->duration = (float)aiAnim->mDuration / ticksPerSecond;
+            res.animation->ticksPerSecond = ticksPerSecond;
+
+            for (unsigned int i = 0; i < aiAnim->mNumChannels; i++) {
+                aiNodeAnim* aiChannel = aiAnim->mChannels[i];
+                AnimationChannel channel;
+                channel.nodeName = aiChannel->mNodeName.C_Str();
+
+                for (unsigned int k = 0; k < aiChannel->mNumPositionKeys; k++) {
+                    channel.positionKeys.push_back({ (float)aiChannel->mPositionKeys[k].mTime / ticksPerSecond,
+                        { aiChannel->mPositionKeys[k].mValue.x, aiChannel->mPositionKeys[k].mValue.y, aiChannel->mPositionKeys[k].mValue.z } });
+                }
+                for (unsigned int k = 0; k < aiChannel->mNumRotationKeys; k++) {
+                    channel.rotationKeys.push_back({ (float)aiChannel->mRotationKeys[k].mTime / ticksPerSecond,
+                        { aiChannel->mRotationKeys[k].mValue.x, aiChannel->mRotationKeys[k].mValue.y, aiChannel->mRotationKeys[k].mValue.z, aiChannel->mRotationKeys[k].mValue.w } });
+                }
+                for (unsigned int k = 0; k < aiChannel->mNumScalingKeys; k++) {
+                    channel.scaleKeys.push_back({ (float)aiChannel->mScalingKeys[k].mTime / ticksPerSecond,
+                        { aiChannel->mScalingKeys[k].mValue.x, aiChannel->mScalingKeys[k].mValue.y, aiChannel->mScalingKeys[k].mValue.z } });
+                }
+                res.animation->channels.push_back(std::move(channel));
             }
         }
 
-        // 頂点解析 (累積追加するように変更)
-        size_t prevSize = modelData.vertices.size();
-        modelData.vertices.resize(prevSize + mesh->mNumVertices);
-        for (unsigned int v = 0; v < mesh->mNumVertices; v++) {
-            aiVector3D& position = mesh->mVertices[v];
-            
-            // 法線とUVの存在チェックとデフォルト値
-            aiVector3D normal = mesh->HasNormals() ? mesh->mNormals[v] : aiVector3D(0.0f, 1.0f, 0.0f);
-            aiVector3D texcoord = mesh->HasTextureCoords(0) ? mesh->mTextureCoords[0][v] : aiVector3D(0.0f, 0.0f, 0.0f);
-            
-            VertexData& vertex = modelData.vertices[prevSize + v];
-            vertex = {}; // ゼロ初期化
+        res.success = true;
+        return res;
+    });
 
-            // 元の座標系に戻す（Assimpのフラグに任せる）
-            vertex.position = { position.x, position.y, position.z, 1.0f };
-            vertex.normal = { normal.x, normal.y, normal.z };
-            vertex.texcoord = { texcoord.x, texcoord.y };
-
-            // ウェイト情報の書き込み
-            const auto& weights = vertexWeights[v];
-            for (size_t w = 0; w < weights.size() && w < 4; w++) {
-                vertex.jointIndices[w] = weights[w].index;
-                vertex.jointWeights[w] = weights[w].weight;
-            }
-        }
-
-        // インデックス解析 (現在のメッシュの頂点オフセットを加算)
-        for (unsigned int j = 0; j < mesh->mNumFaces; j++) {
-            aiFace& face = mesh->mFaces[j];
-            assert(face.mNumIndices == 3);
-            for (unsigned int k = 0; k < face.mNumIndices; k++) {
-                modelData.indices.push_back(face.mIndices[k] + vertexOffset);
-            }
-        }
-
-        vertexOffset += mesh->mNumVertices;
+    // 解析完了までウィンドウメッセージを定期的に処理して「応答なし」を防止
+    while (parseFuture.wait_for(std::chrono::milliseconds(16)) != std::future_status::ready) {
+        WinApp::GetInstance()->ProcessMessage();
     }
 
-    if (modelData.vertices.empty()) {
-        std::string errorMsg = "Model Error: No vertices found in model file: " + filename + "\n";
-        OutputDebugStringA(errorMsg.c_str());
+    ParsedResult parsed = parseFuture.get();
+    WinApp::GetInstance()->ProcessMessage();
+
+    if (!parsed.success) {
+        if (!parsed.errorMsg.empty()) {
+            OutputDebugStringA(parsed.errorMsg.c_str());
+        }
         return CreateParticleModel(device);
     }
 
-    // アニメーションの読み込み（最初の1つ）
-    if (scene->mNumAnimations > 0) {
-        aiAnimation* aiAnim = scene->mAnimations[0];
-        model->animation_ = std::make_unique<Animation>();
-        model->animation_->name = aiAnim->mName.C_Str();
-        float ticksPerSecond = (float)aiAnim->mTicksPerSecond != 0 ? (float)aiAnim->mTicksPerSecond : 24.0f;
-        model->animation_->duration = (float)aiAnim->mDuration / ticksPerSecond;
-        model->animation_->ticksPerSecond = ticksPerSecond;
+    // 共有 GPU バッファを1回だけ生成してキャッシュに保存
+    auto commonData = std::make_unique<ModelCommonData>();
+    commonData->vertices = std::move(parsed.modelData.vertices);
+    commonData->indices = std::move(parsed.modelData.indices);
 
-        for (unsigned int i = 0; i < aiAnim->mNumChannels; i++) {
-            aiNodeAnim* aiChannel = aiAnim->mChannels[i];
-            AnimationChannel channel;
-            channel.nodeName = aiChannel->mNodeName.C_Str();
+    Microsoft::WRL::ComPtr<ID3D12Resource> vertexUploadBuffer;
+    commonData->vertexResource = CreateDefaultBuffer(
+        device,
+        commonData->vertices.data(),
+        sizeof(VertexData) * commonData->vertices.size(),
+        vertexUploadBuffer);
+    if (commonData->vertexResource) {
+        commonData->vertexBufferView.BufferLocation = commonData->vertexResource->GetGPUVirtualAddress();
+        commonData->vertexBufferView.SizeInBytes = static_cast<UINT>(sizeof(VertexData) * commonData->vertices.size());
+        commonData->vertexBufferView.StrideInBytes = sizeof(VertexData);
+    }
 
-            for (unsigned int k = 0; k < aiChannel->mNumPositionKeys; k++) {
-                channel.positionKeys.push_back({ (float)aiChannel->mPositionKeys[k].mTime / ticksPerSecond, 
-                    { aiChannel->mPositionKeys[k].mValue.x, aiChannel->mPositionKeys[k].mValue.y, aiChannel->mPositionKeys[k].mValue.z } });
-            }
-            for (unsigned int k = 0; k < aiChannel->mNumRotationKeys; k++) {
-                channel.rotationKeys.push_back({ (float)aiChannel->mRotationKeys[k].mTime / ticksPerSecond, 
-                    { aiChannel->mRotationKeys[k].mValue.x, aiChannel->mRotationKeys[k].mValue.y, aiChannel->mRotationKeys[k].mValue.z, aiChannel->mRotationKeys[k].mValue.w } });
-            }
-            for (unsigned int k = 0; k < aiChannel->mNumScalingKeys; k++) {
-                channel.scaleKeys.push_back({ (float)aiChannel->mScalingKeys[k].mTime / ticksPerSecond, 
-                    { aiChannel->mScalingKeys[k].mValue.x, aiChannel->mScalingKeys[k].mValue.y, aiChannel->mScalingKeys[k].mValue.z } });
-            }
-            model->animation_->channels.push_back(channel);
+    Microsoft::WRL::ComPtr<ID3D12Resource> indexUploadBuffer;
+    if (!commonData->indices.empty()) {
+        commonData->indexResource = CreateDefaultBuffer(
+            device,
+            commonData->indices.data(),
+            sizeof(uint32_t) * commonData->indices.size(),
+            indexUploadBuffer);
+        if (commonData->indexResource) {
+            commonData->indexBufferView.BufferLocation = commonData->indexResource->GetGPUVirtualAddress();
+            commonData->indexBufferView.SizeInBytes = static_cast<UINT>(sizeof(uint32_t) * commonData->indices.size());
+            commonData->indexBufferView.Format = DXGI_FORMAT_R32_UINT;
         }
     }
 
-    // 解析データをキャッシュに保存
     GLTFCacheData cache;
-    cache.modelData = modelData;
-    cache.rootNode = model->rootNode;
-    cache.bones = model->bones_;
-    if (model->animation_) {
-        cache.animation = std::make_unique<Animation>(*model->animation_);
-    }
-    s_GLTFCache[filename] = std::move(cache);
+    cache.commonData = std::move(commonData);
+    cache.rootNode = std::move(parsed.rootNode);
+    cache.bones = std::move(parsed.bones);
+    cache.animation = std::move(parsed.animation);
 
-    model->Initialize(modelData, device);
+    auto& stored = (s_GLTFCache[filename] = std::move(cache));
+
+    model->rootNode_ = stored.rootNode;
+    model->bones_ = stored.bones;
+    if (stored.animation) {
+        model->animation_ = std::make_unique<Animation>(*stored.animation);
+    }
+    model->Initialize(device, stored.commonData.get());
+    model->transform_ = { {1.0f, 1.0f, 1.0f}, {0.0f, 3.1415f, 0.0f}, {0.0f, 0.0f, 0.0f} };
     return model;
 }
 
@@ -607,14 +694,20 @@ void Model::Initialize(ID3D12Device* device, ModelCommonData* commonData) {
     materialData->enableLighting = 1;
     materialData->uvTransform = MakeIdentity4x4();
     materialData->shininess = 10.0f;
-    materialData->environmentCoefficient = environmentCoefficient;
+    materialData->environmentCoefficient = environmentCoefficient_;
     materialResource_->Unmap(0, nullptr);
 
-    transform = { {1.0f, 1.0f, 1.0f}, {0.0f, 0.0f, 0.0f}, {0.0f, 0.0f, 0.0f} };
+    // スキニング定数バッファの生成（共有メッシュでも個別にアニメーション可能にする）
+    skinningResource_ = CreateBufferResource(device, sizeof(SkinningPalette));
+    skinningResource_->Map(0, nullptr, reinterpret_cast<void**>(&skinningData_));
+    for (int i = 0; i < kMaxBones; i++)
+        skinningData_->boneMatrices[i] = MakeIdentity4x4();
+
+    transform_ = { {1.0f, 1.0f, 1.0f}, {0.0f, 0.0f, 0.0f}, {0.0f, 0.0f, 0.0f} };
 }
 
 // 頂点/インデックスバッファをDEFAULTヒープ（VRAM）に作成してデータをアップロードするヘルパー関数
-Microsoft::WRL::ComPtr<ID3D12Resource> CreateDefaultBuffer(
+static Microsoft::WRL::ComPtr<ID3D12Resource> CreateDefaultBuffer(
     ID3D12Device* device,
     const void* initData,
     UINT64 byteSize,
@@ -710,7 +803,9 @@ Microsoft::WRL::ComPtr<ID3D12Resource> CreateDefaultBuffer(
         commandQueue->Signal(fence.Get(), 1);
         if (fence->GetCompletedValue() < 1) {
             fence->SetEventOnCompletion(1, fenceEvent);
-            WaitForSingleObject(fenceEvent, INFINITE);
+            while (WaitForSingleObject(fenceEvent, 50) == WAIT_TIMEOUT) {
+                WinApp::GetInstance()->ProcessMessage();
+            }
         }
         CloseHandle(fenceEvent);
     }
@@ -752,7 +847,7 @@ void Model::Initialize(const ModelData& modelData, ID3D12Device* device) {
     materialData->enableLighting = 1;
     materialData->uvTransform = MakeIdentity4x4();
     materialData->shininess = 10.0f;
-    materialData->environmentCoefficient = environmentCoefficient;
+    materialData->environmentCoefficient = environmentCoefficient_;
     materialResource_->Unmap(0, nullptr);
 
     // スキニング定数バッファの生成
@@ -761,7 +856,7 @@ void Model::Initialize(const ModelData& modelData, ID3D12Device* device) {
     for (int i = 0; i < kMaxBones; i++)
         skinningData_->boneMatrices[i] = MakeIdentity4x4();
 
-    transform = { {1.0f, 1.0f, 1.0f}, {0.0f, 3.1415f, 0.0f}, {0.0f, 0.0f, 0.0f} };
+    transform_ = { {1.0f, 1.0f, 1.0f}, {0.0f, 3.1415f, 0.0f}, {0.0f, 0.0f, 0.0f} };
 }
 
 void Model::UpdateAnimation(float deltaTime) {
@@ -824,9 +919,9 @@ void Model::UpdateAnimation(float deltaTime) {
         }
         for (auto& child : node.children) self(child, self);
     };
-    applyAnim(rootNode, applyAnim);
+    applyAnim(rootNode_, applyAnim);
 
-    ComputeSkinningMatrices(rootNode, MakeIdentity4x4());
+    ComputeSkinningMatrices(rootNode_, MakeIdentity4x4());
 }
 
 void Model::ComputeSkinningMatrices(Node& node, const Matrix4x4& parentMatrix) {
@@ -846,11 +941,11 @@ void Model::Update() {
 }
 
 void Model::SetEnvironmentCoefficient(float coefficient) {
-    environmentCoefficient = coefficient;
+    environmentCoefficient_ = coefficient;
     if (materialResource_) {
         Material* materialData = nullptr;
         materialResource_->Map(0, nullptr, reinterpret_cast<void**>(&materialData));
-        materialData->environmentCoefficient = environmentCoefficient;
+        materialData->environmentCoefficient = environmentCoefficient_;
         materialResource_->Unmap(0, nullptr);
     }
 }
@@ -1007,7 +1102,8 @@ void Model::DrawSkinningModel(
     commandList->SetComputeRootConstantBufferView(2, skinCluster.infoResource->GetGPUVirtualAddress());
 
     // Dispatch
-    commandList->Dispatch(UINT(vertices_.size() + 1023) / 1024, 1, 1);
+    const size_t vertexCount = commonData_ ? commonData_->vertices.size() : vertices_.size();
+    commandList->Dispatch(UINT(vertexCount + 1023) / 1024, 1, 1);
 
     // バリア (UAV -> Vertex Buffer)
     D3D12_RESOURCE_BARRIER barrier{};

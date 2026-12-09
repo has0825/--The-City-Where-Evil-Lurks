@@ -103,10 +103,14 @@ static ModelData LoadOjFile(const std::string& directoryPath, const std::string&
     return modelData;
 }
 
+std::unique_ptr<ModelManager> ModelManager::sInstance_ = nullptr;
+
 // ModelManager 実装
 ModelManager* ModelManager::GetInstance() {
-    static ModelManager instance;
-    return &instance;
+    if (!sInstance_) {
+        sInstance_ = std::make_unique<ModelManager>(ConstructorKey());
+    }
+    return sInstance_.get();
 }
 
 void ModelManager::Initialize(ID3D12Device* device) {

@@ -1,6 +1,7 @@
 #pragma once
 #include <string>
 #include <unordered_map>
+#include <memory>
 #include <d3d12.h>
 #include <wrl.h>
 #include "externals/DirectXTex/DirectXTex.h"
@@ -10,6 +11,16 @@ namespace myEngine {
 /// <summary>テクスチャの読み込み・キャッシュ・SRV管理を行うシングルトンクラス。</summary>
 class TextureManager {
 public:
+    /// <summary>make_uniqueからコンストラクタを安全に呼び出すためのパスキー。</summary>
+    class ConstructorKey {
+    private:
+        ConstructorKey() = default;
+        friend class TextureManager;
+    };
+
+    /// <summary>Passkey Idiom 用の公開コンストラクタ（クラス内部からのみ生成可能）。</summary>
+    explicit TextureManager(ConstructorKey) {}
+
     /// <summary>シングルトンインスタンスを取得する。</summary>
     static TextureManager* GetInstance();
 
@@ -32,11 +43,13 @@ public:
     const DirectX::TexMetadata& GetMetaData(const std::string& fileName);
 
 private:
-    /// <summary>シングルトン用のコンストラクタ・デストラクタおよびコピー禁止定義。</summary>
-    TextureManager() = default;
+    friend struct std::default_delete<TextureManager>;
+    /// <summary>シングルトン用のデストラクタおよびコピー禁止定義。</summary>
     ~TextureManager() = default;
     TextureManager(const TextureManager&) = delete;
     TextureManager& operator=(const TextureManager&) = delete;
+
+    static std::unique_ptr<TextureManager> sInstance_;
 
 private:
     /// <summary>テクスチャ1枚分のGPUリソース・SRVハンドル・メタデータを保持する構造体。</summary>

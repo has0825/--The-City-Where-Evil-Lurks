@@ -17,9 +17,13 @@ namespace myEngine {
 std::string ConvertString(const std::wstring& str);
 void Log(std::ostream& os, const std::string& message);
 
+std::unique_ptr<DirectXCommon> DirectXCommon::sInstance_ = nullptr;
+
 DirectXCommon* DirectXCommon::GetInstance() {
-    static DirectXCommon instance;
-    return &instance;
+    if (!sInstance_) {
+        sInstance_ = std::make_unique<DirectXCommon>(ConstructorKey());
+    }
+    return sInstance_.get();
 }
 
 void DirectXCommon::Initialize(WinApp* winApp) {
@@ -80,7 +84,9 @@ void DirectXCommon::Finalize() {
     commandQueue_->Signal(fence_.Get(), ++fenceValue_);
     if (fence_->GetCompletedValue() < fenceValue_) {
         fence_->SetEventOnCompletion(fenceValue_, fenceEvent_);
-        WaitForSingleObject(fenceEvent_, INFINITE);
+        while (WaitForSingleObject(fenceEvent_, 50) == WAIT_TIMEOUT) {
+            WinApp::GetInstance()->ProcessMessage();
+        }
     }
     CloseHandle(fenceEvent_);
 }
@@ -148,7 +154,9 @@ void DirectXCommon::PostDraw() {
     // 次のフレームの準備
     if (fence_->GetCompletedValue() < fenceValue_) {
         fence_->SetEventOnCompletion(fenceValue_, fenceEvent_);
-        WaitForSingleObject(fenceEvent_, INFINITE);
+        while (WaitForSingleObject(fenceEvent_, 50) == WAIT_TIMEOUT) {
+            WinApp::GetInstance()->ProcessMessage();
+        }
     }
 
     hr = commandAllocator_->Reset();

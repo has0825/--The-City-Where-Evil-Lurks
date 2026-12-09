@@ -56,9 +56,9 @@ void TitleScene::Initialize() {
         titleModel_->SetColor({ 0.14f, 0.025f, 0.035f, 1.0f });
         titleModel_->SetLightingEnabled(true);
         titleModel_->SetEnvironmentCoefficient(0.06f);
-        titleModel_->transform.scale = { 5.2f, 5.2f, 4.4f };
-        titleModel_->transform.rotate = { 0.0f, 0.0f, 0.0f };
-        titleModel_->transform.translate = { 0.0f, 6.4f, 20.0f };
+        titleModel_->GetTransform().scale = { 5.2f, 5.2f, 4.4f };
+        titleModel_->GetTransform().rotate = { 0.0f, 0.0f, 0.0f };
+        titleModel_->GetTransform().translate = { 0.0f, 6.4f, 20.0f };
     }
 
     // 2. 燻し銀・ダークブロンズのリム縁取り層
@@ -67,9 +67,9 @@ void TitleScene::Initialize() {
         titleRimModel_->SetColor({ 0.24f, 0.22f, 0.20f, 1.0f });
         titleRimModel_->SetLightingEnabled(true);
         titleRimModel_->SetEnvironmentCoefficient(0.15f);
-        titleRimModel_->transform.scale = { 5.36f, 5.42f, 4.50f };
-        titleRimModel_->transform.rotate = { 0.0f, 0.0f, 0.0f };
-        titleRimModel_->transform.translate = { 0.0f, 6.4f, 20.24f };
+        titleRimModel_->GetTransform().scale = { 5.36f, 5.42f, 4.50f };
+        titleRimModel_->GetTransform().rotate = { 0.0f, 0.0f, 0.0f };
+        titleRimModel_->GetTransform().translate = { 0.0f, 6.4f, 20.24f };
     }
 
     // 3. 漆黒立体シャドウ層
@@ -78,9 +78,9 @@ void TitleScene::Initialize() {
         titleShadowModel_->SetColor({ 0.008f, 0.008f, 0.012f, 1.0f });
         titleShadowModel_->SetLightingEnabled(false);
         titleShadowModel_->SetEnvironmentCoefficient(0.0f);
-        titleShadowModel_->transform.scale = { 5.65f, 5.88f, 4.65f };
-        titleShadowModel_->transform.rotate = { 0.0f, 0.0f, 0.0f };
-        titleShadowModel_->transform.translate = { 0.14f, 6.22f, 20.58f };
+        titleShadowModel_->GetTransform().scale = { 5.65f, 5.88f, 4.65f };
+        titleShadowModel_->GetTransform().rotate = { 0.0f, 0.0f, 0.0f };
+        titleShadowModel_->GetTransform().translate = { 0.14f, 6.22f, 20.58f };
     }
 
     // 4. 背面へ周期的に拡散するダークオーラ残像層
@@ -246,9 +246,9 @@ void TitleScene::Update() {
     // ── 3. 各3Dモデルレイヤーのトランスフォーム・カラー更新 ──
     // (1) メイン前面3D文字（暗く重厚な黒鉄〜暗黒血紅色）
     if (titleModel_ && transformData_) {
-        titleModel_->transform.scale     = currentScale;
-        titleModel_->transform.rotate    = currentRotate;
-        titleModel_->transform.translate = currentPos;
+        titleModel_->GetTransform().scale     = currentScale;
+        titleModel_->GetTransform().rotate    = currentRotate;
+        titleModel_->GetTransform().translate = currentPos;
         titleModel_->SetColor({
             0.14f + 0.05f * beatPulse,
             0.025f + 0.015f * beatPulse,
@@ -256,20 +256,20 @@ void TitleScene::Update() {
             1.0f
         });
 
-        Matrix4x4 worldMatrix = MakeAffineMatrix(titleModel_->transform.scale, titleModel_->transform.rotate, titleModel_->transform.translate);
+        Matrix4x4 worldMatrix = MakeAffineMatrix(titleModel_->GetTransform().scale, titleModel_->GetTransform().rotate, titleModel_->GetTransform().translate);
         transformData_->World = worldMatrix;
         transformData_->WVP   = Multiply(worldMatrix, viewProj);
     }
 
     // (2) 燻し銀・ダークブロンズのリム縁取り層
     if (titleRimModel_ && rimTransformData_) {
-        titleRimModel_->transform.scale = {
+        titleRimModel_->GetTransform().scale = {
             currentScale.x * 1.030f,
             currentScale.y * 1.045f,
             currentScale.z * 1.020f
         };
-        titleRimModel_->transform.rotate = currentRotate;
-        titleRimModel_->transform.translate = {
+        titleRimModel_->GetTransform().rotate = currentRotate;
+        titleRimModel_->GetTransform().translate = {
             currentPos.x,
             currentPos.y,
             currentPos.z + 0.24f
@@ -281,26 +281,26 @@ void TitleScene::Update() {
             1.0f
         });
 
-        Matrix4x4 rimWorld = MakeAffineMatrix(titleRimModel_->transform.scale, titleRimModel_->transform.rotate, titleRimModel_->transform.translate);
+        Matrix4x4 rimWorld = MakeAffineMatrix(titleRimModel_->GetTransform().scale, titleRimModel_->GetTransform().rotate, titleRimModel_->GetTransform().translate);
         rimTransformData_->World = rimWorld;
         rimTransformData_->WVP   = Multiply(rimWorld, viewProj);
     }
 
     // (3) 漆黒＆ダーククリムゾン立体シャドウ層（文字単体で背景からくっきり分離させる太縁取り）
     if (titleShadowModel_ && shadowTransformData_) {
-        titleShadowModel_->transform.scale = {
+        titleShadowModel_->GetTransform().scale = {
             currentScale.x * 1.085f,
             currentScale.y * 1.135f,
             currentScale.z * 1.055f
         };
-        titleShadowModel_->transform.rotate = currentRotate;
-        titleShadowModel_->transform.translate = {
+        titleShadowModel_->GetTransform().rotate = currentRotate;
+        titleShadowModel_->GetTransform().translate = {
             currentPos.x + 0.15f,
             currentPos.y - 0.18f,
             currentPos.z + 0.58f
         };
 
-        Matrix4x4 shadowWorld = MakeAffineMatrix(titleShadowModel_->transform.scale, titleShadowModel_->transform.rotate, titleShadowModel_->transform.translate);
+        Matrix4x4 shadowWorld = MakeAffineMatrix(titleShadowModel_->GetTransform().scale, titleShadowModel_->GetTransform().rotate, titleShadowModel_->GetTransform().translate);
         shadowTransformData_->World = shadowWorld;
         shadowTransformData_->WVP   = Multiply(shadowWorld, viewProj);
     }
@@ -312,27 +312,27 @@ void TitleScene::Update() {
             float expand = 1.05f + 0.34f * auraPhase;
             float alpha  = (1.0f - auraPhase) * (1.0f - auraPhase) * (0.28f + 0.12f * beatPulse);
 
-            titleAuraModels_[i]->transform.scale = {
+            titleAuraModels_[i]->GetTransform().scale = {
                 currentScale.x * expand,
                 currentScale.y * (1.05f + 0.42f * auraPhase),
                 currentScale.z
             };
-            titleAuraModels_[i]->transform.rotate = currentRotate;
-            titleAuraModels_[i]->transform.translate = {
+            titleAuraModels_[i]->GetTransform().rotate = currentRotate;
+            titleAuraModels_[i]->GetTransform().translate = {
                 currentPos.x,
                 currentPos.y,
                 currentPos.z + 0.95f + i * 0.35f
             };
 
-            if (i == 0) {
-                // 暗黒深紅オーラ
-                titleAuraModels_[i]->SetColor({ 0.16f, 0.02f, 0.03f, alpha * 0.55f });
-            } else {
-                // 暗灰銀オーラ
-                titleAuraModels_[i]->SetColor({ 0.18f, 0.18f, 0.22f, alpha * 0.40f });
-            }
+            // レイヤー別のオーラ色テーブル（0: 暗黒深紅, 1: 暗灰銀）
+            static constexpr Vector4 kAuraLayerBaseColors[2] = {
+                { 0.16f, 0.02f, 0.03f, 0.55f },
+                { 0.18f, 0.18f, 0.22f, 0.40f },
+            };
+            const Vector4& baseAura = kAuraLayerBaseColors[i];
+            titleAuraModels_[i]->SetColor({ baseAura.x, baseAura.y, baseAura.z, alpha * baseAura.w });
 
-            Matrix4x4 auraWorld = MakeAffineMatrix(titleAuraModels_[i]->transform.scale, titleAuraModels_[i]->transform.rotate, titleAuraModels_[i]->transform.translate);
+            Matrix4x4 auraWorld = MakeAffineMatrix(titleAuraModels_[i]->GetTransform().scale, titleAuraModels_[i]->GetTransform().rotate, titleAuraModels_[i]->GetTransform().translate);
             auraTransformData_[i]->World = auraWorld;
             auraTransformData_[i]->WVP   = Multiply(auraWorld, viewProj);
             auraTransformData_[i]->color = { 1.0f, 1.0f, 1.0f, 1.0f };
@@ -399,9 +399,11 @@ void TitleScene::Draw() {
         beatPulse = std::sin(bp * static_cast<float>(M_PI)) * (1.0f - bp * 0.4f);
     }
 
-    // 3Dタイトルモデルの中心座標に対応する2Dスクリーン座標 (Y=6.4, Z=20, CameraZ=-40 -> 画面上部の +168px 付近)
-    float titleScreenX = (titleModel_ ? titleModel_->transform.translate.x : 0.0f) * 26.216f;
-    float titleScreenY = (titleModel_ ? titleModel_->transform.translate.y : 6.4f) * 26.216f;
+    // 3Dタイトルモデルの中心座標に対応する2Dスクリーン座標 (Y=6.4, Z=20, CameraZ=-40)
+    constexpr float kWorldToScreenScale = 26.216f;
+    constexpr float kDefaultTitleWorldY = 6.4f;
+    float titleScreenX = (titleModel_ ? titleModel_->GetTransform().translate.x : 0.0f) * kWorldToScreenScale;
+    float titleScreenY = (titleModel_ ? titleModel_->GetTransform().translate.y : kDefaultTitleWorldY) * kWorldToScreenScale;
     const float visorTilt = -0.018f; // 約 -1.0度のシャープな傾斜
 
     // ── 3. 一体型タイトルロゴ「巣喰う街」＆蜘蛛紋章＆「PUSH TO SPACE」の描画 ──

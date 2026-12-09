@@ -6,8 +6,17 @@
 #include "DirectXCommon.h"
 #include <algorithm>
 #include <cstdlib>
+#include <numbers>
 
 using namespace myEngine;
+
+namespace {
+constexpr float kPi = std::numbers::pi_v<float>;
+constexpr float kTwoPi = kPi * 2.0f;
+constexpr float kHalfPi = kPi * 0.5f;
+constexpr float kDegToRad = kPi / 180.0f;
+constexpr float kFixedDeltaTime = 1.0f / 60.0f;
+}
 
 void ClearScene::Initialize() {
     // 前のシーンのリソースを即座に解放
@@ -53,13 +62,13 @@ void ClearScene::Initialize() {
 
     // モデル読み込み
     clearModel_ = Model::LoadGLTF("Resources/Clear/Clear.obj", device);
-    clearModel_->transform.scale = { 0.4f, 0.4f, 0.4f }; // サイズを小さく
-    clearModel_->transform.rotate = { 0.0f, 3.14159265f, 0.0f };
-    clearModel_->transform.translate = { 0.0f, 0.0f, 20.0f }; // 遠く、中央付近に配置
+    clearModel_->GetTransform().scale = { 0.4f, 0.4f, 0.4f }; // サイズを小さく
+    clearModel_->GetTransform().rotate = { 0.0f, kPi, 0.0f };
+    clearModel_->GetTransform().translate = { 0.0f, 0.0f, 20.0f }; // 遠く、中央付近に配置
 
     clearOnlyModel_ = Model::LoadGLTF("Resources/Clear/Clear_only.obj", device);
     if (clearOnlyModel_) {
-        clearOnlyModel_->transform = clearModel_->transform;
+        clearOnlyModel_->GetTransform() = clearModel_->GetTransform();
     }
 
     pushRtBannerSprite_ = Sprite::Create("Clear/push_rt_title.png", { 0.0f, 0.0f });
@@ -69,9 +78,9 @@ void ClearScene::Initialize() {
     // 背景を飛ぶプレイヤーモデルのロード（遠くの夜空を真っ直ぐ飛行し、風景に溶け込むように調整）
     playerModel_ = Model::LoadGLTF("Resources/Player2/Player.obj", device);
     if (playerModel_) {
-        playerModel_->transform.scale = { 2.2f, 2.2f, 2.2f };
-        playerModel_->transform.rotate = { 0.0f, 1.57079632f, 0.0f }; // 右向き水平
-        playerModel_->transform.translate = { -95.0f, 8.5f, 75.0f }; // 遠くの奥空を飛行
+        playerModel_->GetTransform().scale = { 2.2f, 2.2f, 2.2f };
+        playerModel_->GetTransform().rotate = { 0.0f, kHalfPi, 0.0f }; // 右向き水平
+        playerModel_->GetTransform().translate = { -95.0f, 8.5f, 75.0f }; // 遠くの奥空を飛行
         playerModel_->SetColor({ 0.58f, 0.66f, 0.84f, 1.0f });
         playerModel_->SetEnvironmentCoefficient(0.08f);
         playerModel_->SetLightingEnabled(true);
@@ -109,7 +118,7 @@ void ClearScene::Initialize() {
     playerLightData_->spotLightPos = { 0.0f, 0.0f, 20.0f };
     playerLightData_->spotLightDir = { 0.0f, -1.0f, 0.0f };
     playerLightData_->spotLightRange = 80.0f;
-    playerLightData_->spotLightCosAngle = std::cos(75.0f * 3.14159265f / 180.0f);
+    playerLightData_->spotLightCosAngle = std::cos(75.0f * kDegToRad);
     playerLightData_->spotLightColor = { 1.0f, 0.8f, 0.4f };
     playerLightData_->spotLightIntensity = 0.0f;
     playerLightData_->enableNightEmissive = 0;
@@ -143,7 +152,7 @@ void ClearScene::Finalize() {
 }
 
 void ClearScene::Update() {
-    float kDeltaTime = 1.0f / 60.0f;
+    const float kDeltaTime = kFixedDeltaTime;
 
     // ── 打ち上げ花火の生成・更新 ──
     fireworkSpawnTimer_ -= kDeltaTime;
@@ -217,7 +226,7 @@ void ClearScene::Update() {
     }
 
     // 行列更新
-    Matrix4x4 worldMatrix = MakeAffineMatrix(clearModel_->transform.scale, clearModel_->transform.rotate, clearModel_->transform.translate);
+    Matrix4x4 worldMatrix = MakeAffineMatrix(clearModel_->GetTransform().scale, clearModel_->GetTransform().rotate, clearModel_->GetTransform().translate);
     Matrix4x4 viewMatrix = camera_->GetViewMatrix();
     Matrix4x4 projectionMatrix = camera_->GetProjectionMatrix();
     Matrix4x4 viewProj = Multiply(viewMatrix, projectionMatrix);
@@ -241,22 +250,22 @@ void ClearScene::Update() {
 
             float startX = -95.0f;
             float endX = 95.0f;
-            playerModel_->transform.translate.x = startX + (endX - startX) * t;
-            playerModel_->transform.translate.y = 8.5f;
-            playerModel_->transform.translate.z = 75.0f;
-            playerModel_->transform.scale = { 2.2f, 2.2f, 2.2f };
+            playerModel_->GetTransform().translate.x = startX + (endX - startX) * t;
+            playerModel_->GetTransform().translate.y = 8.5f;
+            playerModel_->GetTransform().translate.z = 75.0f;
+            playerModel_->GetTransform().scale = { 2.2f, 2.2f, 2.2f };
 
             // 揺れをなくしてまっすぐ水平に飛行させる
-            playerModel_->transform.rotate.x = 0.0f;
-            playerModel_->transform.rotate.y = 1.57079632f;
-            playerModel_->transform.rotate.z = 0.0f;
+            playerModel_->GetTransform().rotate.x = 0.0f;
+            playerModel_->GetTransform().rotate.y = kHalfPi;
+            playerModel_->GetTransform().rotate.z = 0.0f;
 
             // 機体尾部（左後ろ）からジェットアフターバーナー炎を噴射
             if (particleManager_) {
                 Vector3 tailPos = {
-                    playerModel_->transform.translate.x - 1.8f,
-                    playerModel_->transform.translate.y,
-                    playerModel_->transform.translate.z
+                    playerModel_->GetTransform().translate.x - 1.8f,
+                    playerModel_->GetTransform().translate.y,
+                    playerModel_->GetTransform().translate.z
                 };
                 particleManager_->EmitJetAfterburner(tailPos, { -1.0f, 0.0f, 0.0f });
             }
@@ -280,8 +289,8 @@ void ClearScene::Update() {
                 float u = std::clamp(returnTimer_ / kApproachEnd, 0.0f, 1.0f);
                 float ease = u * u * (3.0f - 2.0f * u);
                 Vector3 curPos = Lerp(returnStartPos_, nearPos, ease);
-                playerModel_->transform.translate = curPos;
-                playerModel_->transform.scale = { 2.2f, 2.2f, 2.2f };
+                playerModel_->GetTransform().translate = curPos;
+                playerModel_->GetTransform().scale = { 2.2f, 2.2f, 2.2f };
 
                 Vector3 appDiff = {
                     nearPos.x - returnStartPos_.x,
@@ -298,17 +307,17 @@ void ClearScene::Update() {
 
                 float baseRotY = returnStartRot_.y;
                 float d1 = appRotY - baseRotY;
-                while (d1 < -3.14159265f) d1 += 6.28318530f;
-                while (d1 > 3.14159265f) d1 -= 6.28318530f;
+                while (d1 < -kPi) d1 += kTwoPi;
+                while (d1 > kPi) d1 -= kTwoPi;
                 float midRotY = baseRotY + d1 * std::clamp(u * 2.0f, 0.0f, 1.0f);
 
                 float d2 = flyAwayRotY - midRotY;
-                while (d2 < -3.14159265f) d2 += 6.28318530f;
-                while (d2 > 3.14159265f) d2 -= 6.28318530f;
+                while (d2 < -kPi) d2 += kTwoPi;
+                while (d2 > kPi) d2 -= kTwoPi;
 
-                playerModel_->transform.rotate.y = midRotY + d2 * easeTurn;
-                playerModel_->transform.rotate.x = std::lerp(appRotX, flyAwayRotX, easeTurn);
-                playerModel_->transform.rotate.z = std::sin(u * 3.14159265f) * 0.65f;
+                playerModel_->GetTransform().rotate.y = midRotY + d2 * easeTurn;
+                playerModel_->GetTransform().rotate.x = std::lerp(appRotX, flyAwayRotX, easeTurn);
+                playerModel_->GetTransform().rotate.z = std::sin(u * kPi) * 0.65f;
 
                 if (particleManager_) {
                     Vector3 curDir = (u < 0.7f) ? appDir : flyAwayDir;
@@ -324,16 +333,16 @@ void ClearScene::Update() {
                 float u = std::clamp((returnTimer_ - kApproachEnd) / (kFlyAwayEnd - kApproachEnd), 0.0f, 1.0f);
                 float easeFly = u * u * (0.4f + 0.6f * u);
                 Vector3 curPos = Lerp(nearPos, farPos, easeFly);
-                playerModel_->transform.translate = curPos;
+                playerModel_->GetTransform().translate = curPos;
 
                 // 遠ざかるにつれて星の一粒のように小さくなる
                 float scaleT = std::clamp((u - 0.65f) / 0.35f, 0.0f, 1.0f);
                 float s = std::lerp(2.2f, 0.12f, scaleT);
-                playerModel_->transform.scale = { s, s, s };
+                playerModel_->GetTransform().scale = { s, s, s };
 
-                playerModel_->transform.rotate.x = flyAwayRotX;
-                playerModel_->transform.rotate.y = flyAwayRotY;
-                playerModel_->transform.rotate.z = easeFly * 6.28318530f; // 1回転ロールしながら飛び去る
+                playerModel_->GetTransform().rotate.x = flyAwayRotX;
+                playerModel_->GetTransform().rotate.y = flyAwayRotY;
+                playerModel_->GetTransform().rotate.z = easeFly * kTwoPi; // 1回転ロールしながら飛び去る
 
                 if (particleManager_) {
                     Vector3 tailPos = {
@@ -345,8 +354,8 @@ void ClearScene::Update() {
                 }
             } else {
                 // フェーズ3：遠くで「キラン」と星のように輝く
-                playerModel_->transform.translate = farPos;
-                playerModel_->transform.scale = { 0.0f, 0.0f, 0.0f };
+                playerModel_->GetTransform().translate = farPos;
+                playerModel_->GetTransform().scale = { 0.0f, 0.0f, 0.0f };
                 if (!hasTriggeredStarFlash_) {
                     hasTriggeredStarFlash_ = true;
                     if (particleManager_) {
@@ -357,7 +366,7 @@ void ClearScene::Update() {
             }
         }
 
-        Matrix4x4 playerWorldMatrix = MakeAffineMatrix(playerModel_->transform.scale, playerModel_->transform.rotate, playerModel_->transform.translate);
+        Matrix4x4 playerWorldMatrix = MakeAffineMatrix(playerModel_->GetTransform().scale, playerModel_->GetTransform().rotate, playerModel_->GetTransform().translate);
         Matrix4x4 playerWvpMatrix = Multiply(playerWorldMatrix, viewProj);
         playerTransformData_->World = playerWorldMatrix;
         playerTransformData_->WVP = playerWvpMatrix;
@@ -368,9 +377,9 @@ void ClearScene::Update() {
                 fireworkFlashTimer_ = (std::max)(0.0f, fireworkFlashTimer_ - kDeltaTime);
                 float flashRatio = fireworkFlashTimer_ / 0.65f;
                 Vector3 toPlayer = {
-                    playerModel_->transform.translate.x - fireworkFlashPos_.x,
-                    playerModel_->transform.translate.y - fireworkFlashPos_.y,
-                    playerModel_->transform.translate.z - fireworkFlashPos_.z
+                    playerModel_->GetTransform().translate.x - fireworkFlashPos_.x,
+                    playerModel_->GetTransform().translate.y - fireworkFlashPos_.y,
+                    playerModel_->GetTransform().translate.z - fireworkFlashPos_.z
                 };
                 playerLightData_->spotLightPos = fireworkFlashPos_;
                 playerLightData_->spotLightDir = Normalize(toPlayer);
@@ -410,14 +419,14 @@ void ClearScene::Update() {
             isReturningToTitle_ = true;
             hasTriggeredStarFlash_ = false;
             returnTimer_ = 0.0f;
-            Vector3 curPos = playerModel_->transform.translate;
+            Vector3 curPos = playerModel_->GetTransform().translate;
             // 画面外にいた場合は画面内の奥寄りから登場させる
             if (curPos.x < -38.0f || curPos.x > 38.0f) {
                 returnStartPos_ = { -24.0f, 8.5f, 75.0f };
-                returnStartRot_ = { 0.0f, 1.57079632f, 0.0f };
+                returnStartRot_ = { 0.0f, kHalfPi, 0.0f };
             } else {
                 returnStartPos_ = curPos;
-                returnStartRot_ = playerModel_->transform.rotate;
+                returnStartRot_ = playerModel_->GetTransform().rotate;
             }
         } else {
             if (particleManager_) {

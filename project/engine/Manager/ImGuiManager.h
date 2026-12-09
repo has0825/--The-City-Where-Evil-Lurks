@@ -1,6 +1,7 @@
 #pragma once
 #include <d3d12.h>
 #include <cstdint> // uint32_t のために必須
+#include <memory>
 
 namespace myEngine {
 
@@ -11,6 +12,16 @@ class DirectXCommon;
 /// <summary>ImGuiの初期化・フレーム更新・描画を管理するシングルトンクラス。</summary>
 class ImGuiManager {
 public:
+    /// <summary>make_uniqueからコンストラクタを安全に呼び出すためのパスキー。</summary>
+    class ConstructorKey {
+    private:
+        ConstructorKey() = default;
+        friend class ImGuiManager;
+    };
+
+    /// <summary>Passkey Idiom 用の公開コンストラクタ（クラス内部からのみ生成可能）。</summary>
+    explicit ImGuiManager(ConstructorKey) {}
+
     /// <summary>シングルトンインスタンスを取得する。</summary>
     static ImGuiManager* GetInstance();
 
@@ -28,11 +39,13 @@ public:
     void Draw();
 
 private:
-    /// <summary>シングルトン用のコンストラクタ・デストラクタおよびコピー禁止定義。</summary>
-    ImGuiManager() = default;
+    friend struct std::default_delete<ImGuiManager>;
+    /// <summary>シングルトン用のデストラクタおよびコピー禁止定義。</summary>
     ~ImGuiManager() = default;
     ImGuiManager(const ImGuiManager&) = delete;
     ImGuiManager& operator=(const ImGuiManager&) = delete;
+
+    static std::unique_ptr<ImGuiManager> sInstance_;
 
     // ご提示のスニペット通りのメンバ変数
     WinApp* winAPI_ = nullptr;

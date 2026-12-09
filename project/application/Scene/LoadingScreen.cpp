@@ -122,9 +122,13 @@ namespace {
     }
 }
 
+std::unique_ptr<LoadingScreen> LoadingScreen::sInstance_ = nullptr;
+
 LoadingScreen* LoadingScreen::GetInstance() {
-    static LoadingScreen instance;
-    return &instance;
+    if (!sInstance_) {
+        sInstance_ = std::make_unique<LoadingScreen>(ConstructorKey());
+    }
+    return sInstance_.get();
 }
 
 void LoadingScreen::Initialize() {
@@ -140,23 +144,23 @@ void LoadingScreen::Initialize() {
 
     // 背景スプライト（完全不透明の紺色背景）
     background_ = Sprite::Create("Title/white1x1.png", { 0.0f, 0.0f });
-    background_->transform.scale = { (float)WinApp::kClientWidth, (float)WinApp::kClientHeight, 1.0f };
+    background_->GetTransform().scale = { (float)WinApp::kClientWidth, (float)WinApp::kClientHeight, 1.0f };
     background_->SetColor({ 0.015f, 0.04f, 0.10f, 1.0f });
 
     // Loading 右下テキスト＆ゲージ枠（背景）
     textBg_ = Sprite::Create("Title/white1x1.png", { 980.0f, 655.0f });
-    textBg_->transform.scale = { 200.0f, 20.0f, 1.0f };
+    textBg_->GetTransform().scale = { 200.0f, 20.0f, 1.0f };
     textBg_->SetColor({ 0.12f, 0.18f, 0.25f, 0.6f });
 
     // Loading 右下テキスト＆ゲージ（前面・左から右へ光り輝きながら溜まる演出）
     textFill_ = Sprite::Create("Title/white1x1.png", { 980.0f, 655.0f });
-    textFill_->transform.scale = { 0.0f, 20.0f, 1.0f };
+    textFill_->GetTransform().scale = { 0.0f, 20.0f, 1.0f };
     textFill_->SetColor({ 0.40f, 0.90f, 1.0f, 1.0f });
 
     // 回転ドット粒子 (6個の残像付きローディングスピナー)
     for (size_t i = 0; i < dots_.size(); ++i) {
         dots_[i] = Sprite::Create("Title/white1x1.png", { 0.0f, 0.0f });
-        dots_[i]->transform.scale = { 8.0f, 8.0f, 1.0f };
+        dots_[i]->GetTransform().scale = { 8.0f, 8.0f, 1.0f };
         dots_[i]->SetColor({ 0.4f, 0.85f, 1.0f, 1.0f });
     }
 
@@ -195,15 +199,15 @@ void LoadingScreen::Initialize() {
 
     // キャプチャ画面描画用スプライト（全体・右上三角・左下三角）
     capturedFullSprite_ = Sprite::Create("Title/white1x1.png", { 0.0f, 0.0f });
-    capturedFullSprite_->transform.scale = { (float)WinApp::kClientWidth, (float)WinApp::kClientHeight, 1.0f };
+    capturedFullSprite_->GetTransform().scale = { (float)WinApp::kClientWidth, (float)WinApp::kClientHeight, 1.0f };
     capturedFullSprite_->SetColor({ 1.0f, 1.0f, 1.0f, 1.0f });
 
     capturedUpperRightSprite_ = Sprite::Create("Title/white1x1.png", { 0.0f, 0.0f });
-    capturedUpperRightSprite_->transform.scale = { (float)WinApp::kClientWidth, (float)WinApp::kClientHeight, 1.0f };
+    capturedUpperRightSprite_->GetTransform().scale = { (float)WinApp::kClientWidth, (float)WinApp::kClientHeight, 1.0f };
     capturedUpperRightSprite_->SetColor({ 1.0f, 1.0f, 1.0f, 1.0f });
 
     capturedLowerLeftSprite_ = Sprite::Create("Title/white1x1.png", { 0.0f, 0.0f });
-    capturedLowerLeftSprite_->transform.scale = { (float)WinApp::kClientWidth, (float)WinApp::kClientHeight, 1.0f };
+    capturedLowerLeftSprite_->GetTransform().scale = { (float)WinApp::kClientWidth, (float)WinApp::kClientHeight, 1.0f };
     capturedLowerLeftSprite_->SetColor({ 1.0f, 1.0f, 1.0f, 1.0f });
 
     // 斬撃ライン・切断面エッジ用スプライト
@@ -215,7 +219,7 @@ void LoadingScreen::Initialize() {
     slashEdgeCoreA_       = Sprite::Create("Title/white1x1.png", { 0.0f, 0.0f });
     slashEdgeCoreB_       = Sprite::Create("Title/white1x1.png", { 0.0f, 0.0f });
     slashFlashSprite_     = Sprite::Create("Title/white1x1.png", { 0.0f, 0.0f });
-    slashFlashSprite_->transform.scale = { (float)WinApp::kClientWidth, (float)WinApp::kClientHeight, 1.0f };
+    slashFlashSprite_->GetTransform().scale = { (float)WinApp::kClientWidth, (float)WinApp::kClientHeight, 1.0f };
 
     // ダイナミックバッチ用バッファ初期化ラムダ
     auto initDynamicBatch = [&](
@@ -511,7 +515,7 @@ void LoadingScreen::Update(float dt, float progress) {
 
     // ローディングUI（右下ゲージ・回転ドット）の更新
     if (textFill_) {
-        textFill_->transform.scale.x = 200.0f * currentProgress_;
+        textFill_->GetTransform().scale.x = 200.0f * currentProgress_;
         textFill_->SetColor({ 0.40f, 0.90f, 1.0f, 1.0f });
     }
     if (textBg_) {
@@ -531,9 +535,9 @@ void LoadingScreen::Update(float dt, float progress) {
         float dotScale = 8.0f * (1.0f - age * 0.10f);
         float alpha = std::pow(0.62f, age);
 
-        dots_[i]->transform.translate.x = centerX + radius * std::cos(angle);
-        dots_[i]->transform.translate.y = centerY + radius * std::sin(angle);
-        dots_[i]->transform.scale = { dotScale, dotScale, 1.0f };
+        dots_[i]->GetTransform().translate.x = centerX + radius * std::cos(angle);
+        dots_[i]->GetTransform().translate.y = centerY + radius * std::sin(angle);
+        dots_[i]->GetTransform().scale = { dotScale, dotScale, 1.0f };
         dots_[i]->SetColor({ 0.4f, 0.85f, 1.0f, alpha });
     }
 }
@@ -577,25 +581,25 @@ void LoadingScreen::CaptureCurrentBackBuffer(ID3D12GraphicsCommandList* commandL
 
 void LoadingScreen::DrawLoadingBase(ID3D12GraphicsCommandList* commandList, const Matrix4x4& orthoProjection, Vector2 shakeOffset) {
     if (background_) {
-        background_->transform.translate = { 0.0f, 0.0f, 0.0f };
+        background_->GetTransform().translate = { 0.0f, 0.0f, 0.0f };
         background_->Draw(commandList, orthoProjection);
     }
     if (textBg_) {
-        textBg_->transform.translate = { 980.0f + shakeOffset.x, 655.0f + shakeOffset.y, 0.0f };
+        textBg_->GetTransform().translate = { 980.0f + shakeOffset.x, 655.0f + shakeOffset.y, 0.0f };
         textBg_->Draw(commandList, orthoProjection);
     }
     if (textFill_ && currentProgress_ > 0.001f) {
-        textFill_->transform.translate = { 980.0f + shakeOffset.x, 655.0f + shakeOffset.y, 0.0f };
+        textFill_->GetTransform().translate = { 980.0f + shakeOffset.x, 655.0f + shakeOffset.y, 0.0f };
         textFill_->Draw(commandList, orthoProjection);
     }
 
     for (int i = (int)dots_.size() - 1; i >= 0; --i) {
         if (dots_[i]) {
-            dots_[i]->transform.translate.x += shakeOffset.x;
-            dots_[i]->transform.translate.y += shakeOffset.y;
+            dots_[i]->GetTransform().translate.x += shakeOffset.x;
+            dots_[i]->GetTransform().translate.y += shakeOffset.y;
             dots_[i]->Draw(commandList, orthoProjection);
-            dots_[i]->transform.translate.x -= shakeOffset.x;
-            dots_[i]->transform.translate.y -= shakeOffset.y;
+            dots_[i]->GetTransform().translate.x -= shakeOffset.x;
+            dots_[i]->GetTransform().translate.y -= shakeOffset.y;
         }
     }
 }
@@ -616,9 +620,9 @@ void LoadingScreen::DrawLineSprite(
     float nx = dy / len;
     float ny = -dx / len;
 
-    sprite->transform.scale = { len, thickness, 1.0f };
-    sprite->transform.rotate = { 0.0f, 0.0f, angle };
-    sprite->transform.translate = {
+    sprite->GetTransform().scale = { len, thickness, 1.0f };
+    sprite->GetTransform().rotate = { 0.0f, 0.0f, angle };
+    sprite->GetTransform().translate = {
         x0 + 0.5f * thickness * nx,
         y0 + 0.5f * thickness * ny,
         0.0f
@@ -886,8 +890,8 @@ void LoadingScreen::Draw() {
             CaptureCurrentBackBuffer(commandList);
             hasCapturedTitle_ = true;
         } else if (capturedFullSprite_) {
-            capturedFullSprite_->transform.translate = { 0.0f, 0.0f, 0.0f };
-            capturedFullSprite_->transform.scale = { W, H, 1.0f };
+            capturedFullSprite_->GetTransform().translate = { 0.0f, 0.0f, 0.0f };
+            capturedFullSprite_->GetTransform().scale = { W, H, 1.0f };
             capturedFullSprite_->DrawCustomSrv(commandList, orthoProjection, capturedSrvHandleGPU_, 6, 0);
         }
 
@@ -920,13 +924,13 @@ void LoadingScreen::Draw() {
         float splitOffsetY = eased * (H + 40.0f);
 
         if (capturedUpperRightSprite_) {
-            capturedUpperRightSprite_->transform.translate = { 0.0f, -splitOffsetY, 0.0f };
-            capturedUpperRightSprite_->transform.scale = { W, H, 1.0f };
+            capturedUpperRightSprite_->GetTransform().translate = { 0.0f, -splitOffsetY, 0.0f };
+            capturedUpperRightSprite_->GetTransform().scale = { W, H, 1.0f };
             capturedUpperRightSprite_->DrawCustomSrv(commandList, orthoProjection, capturedSrvHandleGPU_, 3, 3);
         }
         if (capturedLowerLeftSprite_) {
-            capturedLowerLeftSprite_->transform.translate = { 0.0f, +splitOffsetY, 0.0f };
-            capturedLowerLeftSprite_->transform.scale = { W, H, 1.0f };
+            capturedLowerLeftSprite_->GetTransform().translate = { 0.0f, +splitOffsetY, 0.0f };
+            capturedLowerLeftSprite_->GetTransform().scale = { W, H, 1.0f };
             capturedLowerLeftSprite_->DrawCustomSrv(commandList, orthoProjection, capturedSrvHandleGPU_, 3, 0);
         }
 
@@ -978,13 +982,13 @@ void LoadingScreen::Draw() {
         float splitOffsetX = eased * (W + 40.0f);
 
         if (capturedLowerLeftSprite_) {
-            capturedLowerLeftSprite_->transform.translate = { -splitOffsetX, 0.0f, 0.0f };
-            capturedLowerLeftSprite_->transform.scale = { W, H, 1.0f };
+            capturedLowerLeftSprite_->GetTransform().translate = { -splitOffsetX, 0.0f, 0.0f };
+            capturedLowerLeftSprite_->GetTransform().scale = { W, H, 1.0f };
             capturedLowerLeftSprite_->DrawCustomSrv(commandList, orthoProjection, capturedSrvHandleGPU_, 3, 0);
         }
         if (capturedUpperRightSprite_) {
-            capturedUpperRightSprite_->transform.translate = { +splitOffsetX, 0.0f, 0.0f };
-            capturedUpperRightSprite_->transform.scale = { W, H, 1.0f };
+            capturedUpperRightSprite_->GetTransform().translate = { +splitOffsetX, 0.0f, 0.0f };
+            capturedUpperRightSprite_->GetTransform().scale = { W, H, 1.0f };
             capturedUpperRightSprite_->DrawCustomSrv(commandList, orthoProjection, capturedSrvHandleGPU_, 3, 3);
         }
 

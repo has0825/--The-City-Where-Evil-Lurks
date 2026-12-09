@@ -3,6 +3,7 @@
 #include <d3d12.h>
 #include <wrl.h>
 #include <cstdint>
+#include <memory>
 #include <assert.h>
 
 namespace myEngine {
@@ -11,6 +12,16 @@ namespace myEngine {
 class SrvManager {
 public:
     template <class T> using ComPtr = Microsoft::WRL::ComPtr<T>;
+
+    /// <summary>make_uniqueからコンストラクタを安全に呼び出すためのパスキー。</summary>
+    class ConstructorKey {
+    private:
+        ConstructorKey() = default;
+        friend class SrvManager;
+    };
+
+    /// <summary>Passkey Idiom 用の公開コンストラクタ（クラス内部からのみ生成可能）。</summary>
+    explicit SrvManager(ConstructorKey) {}
 
     /// <summary>シングルトンインスタンスを取得する。</summary>
     static SrvManager* GetInstance();
@@ -54,11 +65,13 @@ public:
     static const uint32_t kMaxSRVCount;
 
 private:
-    /// <summary>シングルトン用のコンストラクタ・デストラクタおよびコピー禁止定義。</summary>
-    SrvManager() = default;
+    friend struct std::default_delete<SrvManager>;
+    /// <summary>シングルトン用のデストラクタおよびコピー禁止定義。</summary>
     ~SrvManager() = default;
     SrvManager(const SrvManager&) = delete;
     SrvManager& operator=(const SrvManager&) = delete;
+
+    static std::unique_ptr<SrvManager> sInstance_;
 
     DirectXCommon* dxCommon_ = nullptr;
     ComPtr<ID3D12DescriptorHeap> descriptorHeap_ = nullptr;

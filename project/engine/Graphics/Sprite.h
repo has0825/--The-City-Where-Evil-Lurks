@@ -77,9 +77,15 @@ public:
     /// </summary>
     const DirectX::TexMetadata& GetMetadata() const { return metadata_; }
 
-    EulerTransform transform; // 座標、回転、スケール
+    /// <summary>
+    /// トランスフォーム（座標・回転・スケール）を取得・設定します。
+    /// </summary>
+    EulerTransform& GetTransform() { return transform_; }
+    const EulerTransform& GetTransform() const { return transform_; }
+    void SetTransform(const EulerTransform& transform) { transform_ = transform; }
 
 private:
+    EulerTransform transform_{}; // 座標、回転、スケール
     std::string textureName_;
     Microsoft::WRL::ComPtr<ID3D12Resource> vertexResource_;
     D3D12_VERTEX_BUFFER_VIEW vertexBufferView_{};

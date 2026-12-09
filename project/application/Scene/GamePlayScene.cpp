@@ -1,4 +1,4 @@
-#include "GamePlayScene.h"
+﻿#include "GamePlayScene.h"
 #include "WinApp.h"
 #include "SceneManager.h"
 #include "ClearScene.h"
@@ -397,11 +397,11 @@ void GamePlayScene::Initialize() {
     playerModel_ = Model::LoadGLTF("Resources/human/walk.gltf", device);
     fighterModel_ = Model::LoadGLTF("Resources/Player2/Player.obj", device);
     if (fighterModel_) {
-        fighterModel_->transform.scale = { 10.0f, 10.0f, 10.0f };
+        fighterModel_->GetTransform().scale = { 10.0f, 10.0f, 10.0f };
     }
     enemyModel_ = Model::LoadGLTF("Resources/little spider/b8963197-030c-4945-b236-85035617cad4.obj", device);
     if (enemyModel_) {
-        enemyModel_->transform.scale = { 10.0f, 10.0f, 10.0f };
+        enemyModel_->GetTransform().scale = { 10.0f, 10.0f, 10.0f };
     }
     TextureManager::GetInstance()->LoadTexture("little spider/b8963197-030c-4945-b236-85035617cad4_basecolor.jpg");
     
@@ -728,16 +728,16 @@ void GamePlayScene::Initialize() {
     // HP関連変数の初期化
     playerHP_ = 100.0f;
     playerMaxHP_ = 100.0f;
-    bossHP_ = 500.0f;
-    bossMaxHP_ = 500.0f;
+    bossHP_ = 1000.0f;
+    bossMaxHP_ = 1000.0f;
     bossCollisionRadius_ = 27.0f;
     bossWebFireOffset_ = { 0.0f, 27.0f, 36.0f }; // 糸レーザーをお尻（上・奥）から発射するための初期オフセット
 
     // 【重要】モデルのスケール・座標設定
     // ※もし画面に見えない場合は、ここ(scale)を 10.0f や 100.0f など大きくしてみてください。
-    playerModel_->transform.scale = { 10.0f, 10.0f, 10.0f };
-    playerModel_->transform.translate = { 0.0f, 0.0f, 0.0f };
-    playerModel_->transform.rotate = { 0.0f, 0.0f, 0.0f };
+    playerModel_->GetTransform().scale = { 10.0f, 10.0f, 10.0f };
+    playerModel_->GetTransform().translate = { 0.0f, 0.0f, 0.0f };
+    playerModel_->GetTransform().rotate = { 0.0f, 0.0f, 0.0f };
     playerModel_->SetEnvironmentCoefficient(modelEnvCoefficient_);
 
     // simpleSkinの初期化
@@ -748,7 +748,7 @@ void GamePlayScene::Initialize() {
 
     cubeRenderModel_ = std::make_unique<Model>();
     cubeRenderModel_->Initialize(cubeModel_.modelData, device);
-    cubeRenderModel_->bones_ = cubeModel_.bones;
+    cubeRenderModel_->SetBones(cubeModel_.bones);
     
     // 定数バッファの生成
     cubeTransformResource_ = CreateBufferResource(device, sizeof(TransformationMatrix));
@@ -764,7 +764,7 @@ void GamePlayScene::Initialize() {
 
     animatedCubeRenderModel_ = std::make_unique<Model>();
     animatedCubeRenderModel_->Initialize(animatedCubeModel_.modelData, device);
-    animatedCubeRenderModel_->bones_ = animatedCubeModel_.bones;
+    animatedCubeRenderModel_->SetBones(animatedCubeModel_.bones);
     
     animatedCubeTransformResource_ = CreateBufferResource(device, sizeof(TransformationMatrix));
     animatedCubeTransformResource_->Map(0, nullptr, reinterpret_cast<void**>(&animatedCubeTransformData_));
@@ -999,6 +999,7 @@ void GamePlayScene::Initialize() {
             floorPositions_[i] = { 0.0f, -10000.0f, 0.0f };
             floorRotations_[i] = { 0.0f, 0.0f, 0.0f };
             floorLanes_[i] = -1;
+            floorIsStraightLoopTarget_[i] = false;
             floorProgresses_[i] = 999999.0f;
         }
 
@@ -1007,8 +1008,12 @@ void GamePlayScene::Initialize() {
         std::string line;
         int buildingCount = 0;
         int enemyCount = 0;
+        int layoutLineCounter = 0;
 
         while (std::getline(layoutInFile, line)) {
+            if ((++layoutLineCounter & 0xFF) == 0) {
+                WinApp::GetInstance()->ProcessMessage();
+            }
             if (line.empty()) continue;
             std::stringstream ss(line);
             std::string type;
@@ -1230,6 +1235,21 @@ void GamePlayScene::Initialize() {
     if (waypoints_.empty()) {
         for (float z = 0.0f; z <= 10000.0f; z += 10.0f) {
             waypoints_.push_back({ kWorldShiftX, -20.0f, z });
+        }
+    } else if (waypoints_.size() >= 2) {
+        // 最終直線区間が +Z 方向に伸びている場合、床・ビル終端 (z = 6300m) までウェイポイントを補完して
+        // コース脇ビル補填・ルート保護・詳細描画判定が直線終端まで均一に効くようにする
+        const Vector3& lastWp = waypoints_.back();
+        const Vector3& prevWp = waypoints_[waypoints_.size() - 2];
+        Vector3 endDir = Normalize(Subtract(lastWp, prevWp));
+        const float kExtendTargetZ = kStraightLoopStartZ + kStraightLoopLength - 50.0f; // 6300.0f
+        if (endDir.z > 0.99f && lastWp.z < kExtendTargetZ) {
+            float z = lastWp.z + 50.0f;
+            while (z < kExtendTargetZ) {
+                waypoints_.push_back({ lastWp.x, lastWp.y, z });
+                z += 50.0f;
+            }
+            waypoints_.push_back({ lastWp.x, lastWp.y, kExtendTargetZ });
         }
     }
 
@@ -1694,9 +1714,23 @@ void GamePlayScene::Initialize() {
 
             StreetLampInstance lamp;
             lamp.position = pos;
+            lamp.originalPos = pos;
             lamp.lightPos = { pos.x, kFloorY + 12.5f, pos.z };
+            lamp.isStraightLoopTarget = (pos.z >= kStraightLoopStartZ);
             streetLamps_.push_back(lamp);
         }
+    }
+
+    // ── 最終直線区間 (z >= kStraightLoopStartZ) の床・ビルに無限循環対象フラグと初期座標を記録 ──
+    for (int i = 0; i < numLoadedFloors_; ++i) {
+        floorIsStraightLoopTarget_[i] = (floorPositions_[i].y > -5000.0f && floorPositions_[i].z >= kStraightLoopStartZ);
+    }
+    for (size_t i = 0; i < buildings_.size(); ++i) {
+        buildings_[i].originalX = buildings_[i].position.x;
+        buildings_[i].originalY = buildings_[i].position.y;
+        buildings_[i].originalZ = buildings_[i].position.z;
+        buildings_[i].originalRotate = buildings_[i].rotate;
+        buildings_[i].isStraightLoopTarget = (buildings_[i].originalFloors > 0 && buildings_[i].position.z >= kStraightLoopStartZ);
     }
 
     // ── デモ用データの初期化 ──
@@ -1842,6 +1876,10 @@ void GamePlayScene::Initialize() {
     lockOnCtDigitSprites_[0] = Sprite::Create("number/0.png", { 0.0f, 0.0f });
     lockOnCtDigitSprites_[1] = Sprite::Create("number/0.png", { 0.0f, 0.0f });
     aimReticle2DSprite_ = Sprite::Create("aiming.png", { 0.0f, 0.0f });
+        aimReticleShadowSprite_ = Sprite::Create("aiming.png", { 0.0f, 0.0f });
+        aimReticleRingSprite_ = Sprite::Create("circle2.png", { 0.0f, 0.0f });
+        for (auto& s : aimReticleOutlineSprites_) s = Sprite::Create("aiming.png", { 0.0f, 0.0f });
+        for (auto& s : aimReticleBoldSprites_) s = Sprite::Create("aiming.png", { 0.0f, 0.0f });
     isPlayerDeathSequence_ = false;
     playerDeathTimer_ = 0.0f;
     hasPlayerDeathBigExplosion_ = false;
@@ -2260,11 +2298,11 @@ void GamePlayScene::Update() {
 
         // 1. 自機を画面中央（X=0, Y=0）に滑らかに補間移動
         if (fighterModel_) {
-            fighterModel_->transform.translate.x = std::lerp(fighterModel_->transform.translate.x, 0.0f, 0.1f);
-            fighterModel_->transform.translate.y = std::lerp(fighterModel_->transform.translate.y, 0.0f, 0.1f);
-            fighterModel_->transform.rotate.x = std::lerp(fighterModel_->transform.rotate.x, 0.0f, 0.1f);
-            fighterModel_->transform.rotate.y = std::lerp(fighterModel_->transform.rotate.y, 0.0f, 0.1f);
-            fighterModel_->transform.rotate.z = std::lerp(fighterModel_->transform.rotate.z, 0.0f, 0.1f);
+            fighterModel_->GetTransform().translate.x = std::lerp(fighterModel_->GetTransform().translate.x, 0.0f, 0.1f);
+            fighterModel_->GetTransform().translate.y = std::lerp(fighterModel_->GetTransform().translate.y, 0.0f, 0.1f);
+            fighterModel_->GetTransform().rotate.x = std::lerp(fighterModel_->GetTransform().rotate.x, 0.0f, 0.1f);
+            fighterModel_->GetTransform().rotate.y = std::lerp(fighterModel_->GetTransform().rotate.y, 0.0f, 0.1f);
+            fighterModel_->GetTransform().rotate.z = std::lerp(fighterModel_->GetTransform().rotate.z, 0.0f, 0.1f);
 
             // プレイヤーのロール・ピッチもリセット
             playerRotationRoll_ = std::lerp(playerRotationRoll_, 0.0f, 0.1f);
@@ -2703,8 +2741,8 @@ void GamePlayScene::Update() {
         Vector3 pRailDir = GetRailDirection(fighterWorldZ_);
         Vector3 pRailRight = CalculateRailRight(pRailDir);
         Vector3 pRailUp = CalculateRailUp(pRailDir, pRailRight);
-        float pOffsetUp = (fighterModel_ ? fighterModel_->transform.translate.y : 0.0f) + 17.0f;
-        float pOffsetRight = (fighterModel_ ? fighterModel_->transform.translate.x : 0.0f);
+        float pOffsetUp = (fighterModel_ ? fighterModel_->GetTransform().translate.y : 0.0f) + 17.0f;
+        float pOffsetRight = (fighterModel_ ? fighterModel_->GetTransform().translate.x : 0.0f);
         Vector3 currentFighterPos = Add(pRailPos, Add(Scale(pRailRight, pOffsetRight), Scale(pRailUp, pOffsetUp)));
 
         if (t < 0.42f) {
@@ -3157,8 +3195,8 @@ void GamePlayScene::Update() {
     // ── プレイヤーのワールド位置の共通計算 ──
     EulerTransform& camTransForPos = camera_->GetTransform();
     Vector3 fighterWorldPos = {
-        camTransForPos.translate.x + fighterModel_->transform.translate.x,
-        camTransForPos.translate.y - 3.0f + fighterModel_->transform.translate.y,
+        camTransForPos.translate.x + fighterModel_->GetTransform().translate.x,
+        camTransForPos.translate.y - 3.0f + fighterModel_->GetTransform().translate.y,
         fighterWorldZ_
     };
 
@@ -3297,9 +3335,9 @@ void GamePlayScene::Update() {
 
 
     if (fighterModel_) {
-        if (ImGui::DragFloat("Fighter Model Scale", &fighterModel_->transform.scale.x, 0.1f, 0.1f, 100.0f, "%.1f")) {
-            fighterModel_->transform.scale.y = fighterModel_->transform.scale.x;
-            fighterModel_->transform.scale.z = fighterModel_->transform.scale.x;
+        if (ImGui::DragFloat("Fighter Model Scale", &fighterModel_->GetTransform().scale.x, 0.1f, 0.1f, 100.0f, "%.1f")) {
+            fighterModel_->GetTransform().scale.y = fighterModel_->GetTransform().scale.x;
+            fighterModel_->GetTransform().scale.z = fighterModel_->GetTransform().scale.x;
         }
     }
     
@@ -3390,8 +3428,8 @@ void GamePlayScene::Update() {
                 float targetCamX = 0.0f;
                 float targetCamY = 0.0f;
                 if (fighterModel_) {
-                    targetCamX = fighterModel_->transform.translate.x * 0.5f;
-                    targetCamY = fighterModel_->transform.translate.y * 0.5f;
+                    targetCamX = fighterModel_->GetTransform().translate.x * 0.5f;
+                    targetCamY = fighterModel_->GetTransform().translate.y * 0.5f;
                 }
                 camTrans.translate.x = targetCamX;
                 camTrans.translate.y = targetCamY;
@@ -3778,8 +3816,8 @@ void GamePlayScene::Update() {
             Vector3 inputDir = {0,0,0};
             if ((phaseIntroTimer_ >= 0.0f || isBossIntro || cornerState_ != CornerTurnState::kNone) && !isTitleMode_) {
                 // フェーズ演出中・ボス登場演出中・曲がり角A/D選択演出中は自機を画面中央へ滑らかにセンタリング固定
-                fighterModel_->transform.translate.x = std::lerp(fighterModel_->transform.translate.x, 0.0f, 0.12f);
-                fighterModel_->transform.translate.y = std::lerp(fighterModel_->transform.translate.y, 0.0f, 0.12f);
+                fighterModel_->GetTransform().translate.x = std::lerp(fighterModel_->GetTransform().translate.x, 0.0f, 0.12f);
+                fighterModel_->GetTransform().translate.y = std::lerp(fighterModel_->GetTransform().translate.y, 0.0f, 0.12f);
             } else if (!isWaitingForTransition && !isBossDefeatedSequence_ && !isTitleMode_) {
                 if (input_->IsKeyPressed(DIK_W)) inputDir.y += 1.0f;
                 if (input_->IsKeyPressed(DIK_S)) inputDir.y -= 1.0f;
@@ -3806,12 +3844,12 @@ void GamePlayScene::Update() {
                 }
                 rollFactor = std::clamp(rollFactor, -1.0f, 1.0f);
                 
-                fighterModel_->transform.translate.x += rollFactor * playerSpeedX_ * speedFactor * kDeltaTime;
-                fighterModel_->transform.translate.y += inputDir.y * playerSpeedY_ * speedFactor * kDeltaTime;
+                fighterModel_->GetTransform().translate.x += rollFactor * playerSpeedX_ * speedFactor * kDeltaTime;
+                fighterModel_->GetTransform().translate.y += inputDir.y * playerSpeedY_ * speedFactor * kDeltaTime;
             }
 
-            fighterModel_->transform.translate.x = std::clamp(fighterModel_->transform.translate.x, -playerLimitX_, playerLimitX_);
-            fighterModel_->transform.translate.y = std::clamp(fighterModel_->transform.translate.y, -playerLimitY_, playerLimitY_);
+            fighterModel_->GetTransform().translate.x = std::clamp(fighterModel_->GetTransform().translate.x, -playerLimitX_, playerLimitX_);
+            fighterModel_->GetTransform().translate.y = std::clamp(fighterModel_->GetTransform().translate.y, -playerLimitY_, playerLimitY_);
 
             int currentAngleIndex = 0;
             float localTime = 0.0f;
@@ -3839,8 +3877,8 @@ void GamePlayScene::Update() {
             Vector3 playerRailUp = CalculateRailUp(playerRailDir, playerRailRight);
 
             // 基準高さは路面 -20.0f からプレイヤーは通常 -3.0f (つまり相対 +17.0f)
-            float playerOffsetUp = fighterModel_->transform.translate.y + 17.0f;
-            Vector3 fighterWorldPos = Add(playerRailPos, Add(Scale(playerRailRight, fighterModel_->transform.translate.x), Scale(playerRailUp, playerOffsetUp)));
+            float playerOffsetUp = fighterModel_->GetTransform().translate.y + 17.0f;
+            Vector3 fighterWorldPos = Add(playerRailPos, Add(Scale(playerRailRight, fighterModel_->GetTransform().translate.x), Scale(playerRailUp, playerOffsetUp)));
 
             if (isTitleMode_) {
                 if (isTitleTransitioning_) {
@@ -3849,8 +3887,8 @@ void GamePlayScene::Update() {
                     float t = std::clamp(titleTransitionTimer_ / 1.2f, 0.0f, 1.0f);
 
                     // いつものアングル（プレイヤー真後ろ）の目標位置・回転を計算
-                    float targetCamX = fighterModel_->transform.translate.x * 0.5f;
-                    float targetCamY = fighterModel_->transform.translate.y * 0.5f;
+                    float targetCamX = fighterModel_->GetTransform().translate.x * 0.5f;
+                    float targetCamY = fighterModel_->GetTransform().translate.y * 0.5f;
                     float camOffsetUp = targetCamY + 26.0f;
                     Vector3 camBackVector = Scale(playerRailDir, -65.0f);
                     Vector3 targetCamPos = Add(playerRailPos, Add(camBackVector, Add(Scale(playerRailRight, targetCamX), Scale(playerRailUp, camOffsetUp))));
@@ -3933,8 +3971,8 @@ void GamePlayScene::Update() {
         else if (!isBossDefeatedSequence_) {
                 // スターフォックス風のカメラX/Y追従
                 float cameraLag = 0.08f;
-                float targetCamX = fighterModel_->transform.translate.x * 0.5f;
-                float targetCamY = fighterModel_->transform.translate.y * 0.5f;
+                float targetCamX = fighterModel_->GetTransform().translate.x * 0.5f;
+                float targetCamY = fighterModel_->GetTransform().translate.y * 0.5f;
                 camRelativeX_ = std::lerp(camRelativeX_, targetCamX, cameraLag);
                 camRelativeY_ = std::lerp(camRelativeY_, targetCamY, cameraLag);
 
@@ -3991,8 +4029,8 @@ void GamePlayScene::Update() {
                 float baseCamRotY = -std::atan2(lookDir.x, lookDir.z);
                 float baseCamRotX = std::atan2(-lookDir.y, std::sqrt(lookDir.x * lookDir.x + lookDir.z * lookDir.z));
 
-                float targetCamRotateY = fighterModel_->transform.translate.x * 0.003f * (1.0f - cockpitEase);
-                float targetCamRotateX = -fighterModel_->transform.translate.y * 0.003f * (1.0f - cockpitEase);
+                float targetCamRotateY = fighterModel_->GetTransform().translate.x * 0.003f * (1.0f - cockpitEase);
+                float targetCamRotateX = -fighterModel_->GetTransform().translate.y * 0.003f * (1.0f - cockpitEase);
 
                 float targetRotY = baseCamRotY + targetCamRotateY;
                 float targetRotX = baseCamRotX + targetCamRotateX;
@@ -4092,7 +4130,7 @@ void GamePlayScene::Update() {
                 rollAngle = spinTime * 4.0f * static_cast<float>(M_PI); // 1秒で2回転
             }
 
-            fighterModel_->transform.rotate.z = rollAngle;
+            fighterModel_->GetTransform().rotate.z = rollAngle;
 
             // 機体自体の向きをレールの進行方向に滑らかに合わせる
             float basePlayerRotY = std::atan2(playerRailDir.x, playerRailDir.z);
@@ -4100,17 +4138,17 @@ void GamePlayScene::Update() {
 
             // 進行方向に向かせるための回転角（符号を反転して180度オフセット）
             float targetPlayerRotY = -basePlayerRotY + static_cast<float>(M_PI);
-            float diffPlayerY = targetPlayerRotY - fighterModel_->transform.rotate.y;
+            float diffPlayerY = targetPlayerRotY - fighterModel_->GetTransform().rotate.y;
             while (diffPlayerY < -static_cast<float>(M_PI)) diffPlayerY += 2.0f * static_cast<float>(M_PI);
             while (diffPlayerY > static_cast<float>(M_PI)) diffPlayerY -= 2.0f * static_cast<float>(M_PI);
-            fighterModel_->transform.rotate.y += diffPlayerY * 0.15f;
+            fighterModel_->GetTransform().rotate.y += diffPlayerY * 0.15f;
 
             // ピッチはレールの傾きを除いた入力分のみ
             float targetPlayerRotX = playerRotationPitch_;
-            float diffPlayerX = targetPlayerRotX - fighterModel_->transform.rotate.x;
+            float diffPlayerX = targetPlayerRotX - fighterModel_->GetTransform().rotate.x;
             while (diffPlayerX < -static_cast<float>(M_PI)) diffPlayerX += 2.0f * static_cast<float>(M_PI);
             while (diffPlayerX > static_cast<float>(M_PI)) diffPlayerX -= 2.0f * static_cast<float>(M_PI);
-            fighterModel_->transform.rotate.x += diffPlayerX * 0.15f;
+            fighterModel_->GetTransform().rotate.x += diffPlayerX * 0.15f;
 
             // レールに沿った回転行列を構築 (r = playerRailRight, u = playerRailUp, d = playerRailDir)
             Matrix4x4 R_rail = MakeIdentity4x4();
@@ -4126,7 +4164,7 @@ void GamePlayScene::Update() {
 
             // 最終姿勢行列の算出とワールド行列の組み立て
             Matrix4x4 R_final = Multiply(R_local, R_rail);
-            Matrix4x4 scaleMatrix = MakeScaleMatrix(fighterModel_->transform.scale);
+            Matrix4x4 scaleMatrix = MakeScaleMatrix(fighterModel_->GetTransform().scale);
             Matrix4x4 translateMatrix = MakeTranslateMatrix(fighterWorldPos);
             fighterTransformData_->World = Multiply(Multiply(scaleMatrix, R_final), translateMatrix);
 
@@ -4294,8 +4332,8 @@ void GamePlayScene::Update() {
                     Vector3 playerRailRight = CalculateRailRight(playerRailDir);
                     Vector3 playerRailUp = CalculateRailUp(playerRailDir, playerRailRight);
 
-                    float targetCamX = fighterModel_ ? fighterModel_->transform.translate.x * 0.5f : 0.0f;
-                    float targetY = fighterModel_ ? fighterModel_->transform.translate.y * 0.5f : 0.0f;
+                    float targetCamX = fighterModel_ ? fighterModel_->GetTransform().translate.x * 0.5f : 0.0f;
+                    float targetY = fighterModel_ ? fighterModel_->GetTransform().translate.y * 0.5f : 0.0f;
 
                     Vector3 startPos = Add(bossPos, Add(Scale(bRailDir, -118.0f), Add(Scale(bRailRight, 8.0f), Scale(bRailUp, -36.5f))));
                     Vector3 targetPos = Add(playerRailPos, Add(Scale(playerRailRight, targetCamX), Add(Scale(playerRailUp, targetY + 26.0f), Scale(playerRailDir, -65.0f))));
@@ -4357,8 +4395,8 @@ void GamePlayScene::Update() {
                     float baseCamRotY = -std::atan2(endLookDir.x, endLookDir.z);
                     float baseCamRotX = std::atan2(-endLookDir.y, std::sqrt(endLookDir.x * endLookDir.x + endLookDir.z * endLookDir.z));
 
-                    float targetCamRotateY = baseCamRotY + (fighterModel_ ? fighterModel_->transform.translate.x * 0.003f : 0.0f);
-                    float targetCamRotateX = baseCamRotX + (fighterModel_ ? -fighterModel_->transform.translate.y * 0.003f : 0.0f);
+                    float targetCamRotateY = baseCamRotY + (fighterModel_ ? fighterModel_->GetTransform().translate.x * 0.003f : 0.0f);
+                    float targetCamRotateX = baseCamRotX + (fighterModel_ ? -fighterModel_->GetTransform().translate.y * 0.003f : 0.0f);
 
                     // ヨー回転(Y): 上空移動中に滑らかにプレイヤー進行方向へ回頭
                     float yawT = smoothstep((u - 0.12f) / 0.72f);
@@ -4454,8 +4492,8 @@ void GamePlayScene::Update() {
                 oss << "\"x\": " << fighterWorldPos.x << ", ";
                 oss << "\"y\": " << fighterWorldPos.y << ", ";
                 oss << "\"z\": " << fighterWorldPos.z << ", ";
-                oss << "\"roll\": " << (fighterModel_ ? fighterModel_->transform.rotate.z : 0.0f) << ", ";
-                oss << "\"pitch\": " << (fighterModel_ ? fighterModel_->transform.rotate.x : 0.0f) << ", ";
+                oss << "\"roll\": " << (fighterModel_ ? fighterModel_->GetTransform().rotate.z : 0.0f) << ", ";
+                oss << "\"pitch\": " << (fighterModel_ ? fighterModel_->GetTransform().rotate.x : 0.0f) << ", ";
                 oss << "\"hp\": " << playerHP_ << ", ";
                 oss << "\"maxhp\": " << playerMaxHP_ << ", ";
                 oss << "\"boosting\": " << (isBoosting_ ? "true" : "false");
@@ -4542,8 +4580,8 @@ void GamePlayScene::Update() {
                             << "," << fighterWorldPos.x
                             << "," << fighterWorldPos.y
                             << "," << fighterWorldPos.z
-                            << "," << (fighterModel_ ? fighterModel_->transform.rotate.z : 0.0f)
-                            << "," << (fighterModel_ ? fighterModel_->transform.rotate.x : 0.0f);
+                            << "," << (fighterModel_ ? fighterModel_->GetTransform().rotate.z : 0.0f)
+                            << "," << (fighterModel_ ? fighterModel_->GetTransform().rotate.x : 0.0f);
                     for (int i = 0; i < kMaxEnemies; ++i) {
                         repFile << "," << (enemies_[i].isAlive ? 1 : 0)
                                 << "," << enemies_[i].position.x
@@ -4890,10 +4928,48 @@ void GamePlayScene::Update() {
                     ? Vector4{ 1.0f, 0.55f, 0.10f, 1.0f }
                     : Vector4{ 0.15f, 0.95f, 1.0f, 1.0f };
             } else {
-                aimReticleColor_ = isTargetingEnemy
-                    ? Vector4{ 1.0f, 0.25f, 0.25f, 1.0f }
-                    : Vector4{ 1.0f, 1.0f, 1.0f, 1.0f };
+                aimReticleColor_ = Vector4{ 0.2f, 1.0f, 0.35f, 1.0f }; // 鮮やかな緑(重なり中も緑のまま（重なりは黄色ブラケットで表示）
             }
+            // 重なっている対象(敵/ボス)の画面上の中心と半径を求め、囲み枠表示に使う
+            {
+                aimLockTargetValid_ = false;
+                if (isTargetingEnemy) {
+                    Vector3 tgtWorld = reticlePos;
+                    float tgtRadius = 3.8f;
+                    if (hoveredBoss) {
+                        tgtRadius = (hoveredBossNodeIndex >= 0) ? 6.0f : bossCollisionRadius_;
+                    } else if (hoveredEnemyIndex >= 0 && hoveredEnemyIndex < static_cast<int>(enemies_.size())) {
+                        tgtWorld = enemies_[hoveredEnemyIndex].position;
+                        tgtRadius = enemies_[hoveredEnemyIndex].radius;
+                    }
+                    if (hoveredBoss && hoveredBossNodeIndex < 0) {
+                        // ボス本体: 当たり位置ではなくボス中心を囲う
+                        tgtWorld = Subtract(reticlePos, hoveredBossOffset);
+                    }
+                    Vector3 camRight = { invView.m[0][0], invView.m[0][1], invView.m[0][2] };
+                    Matrix4x4 vp = Multiply(camera_->GetViewMatrix(), camera_->GetProjectionMatrix());
+                    Vector4 c0 = Multiply(Vector4{ tgtWorld.x, tgtWorld.y, tgtWorld.z, 1.0f }, vp);
+                    Vector3 edge = Add(tgtWorld, Scale(camRight, tgtRadius));
+                    Vector4 c1 = Multiply(Vector4{ edge.x, edge.y, edge.z, 1.0f }, vp);
+                    if (c0.w > 0.1f && c1.w > 0.1f) {
+                        float halfW = static_cast<float>(WinApp::kClientWidth) * 0.5f;
+                        float halfH = static_cast<float>(WinApp::kClientHeight) * 0.5f;
+                        float cx0 = c0.x / c0.w * halfW, cy0 = c0.y / c0.w * halfH;
+                        float cx1 = c1.x / c1.w * halfW, cy1 = c1.y / c1.w * halfH;
+                        float rPx = std::sqrt((cx1 - cx0) * (cx1 - cx0) + (cy1 - cy0) * (cy1 - cy0));
+                        aimLockTargetPos_ = { cx0, cy0 };
+                        aimLockTargetSize_ = std::clamp(rPx * 2.0f * 1.35f, 70.0f, 520.0f);
+                        aimLockTargetValid_ = true;
+                    }
+                }
+            }
+            // 敵に重なった瞬間: 囲み枠が外から縮んで収まる演出タイマー
+            if (isTargetingEnemy && !aimReticleWasOnEnemy_) {
+                aimReticleHitPop_ = 1.0f;
+            }
+            aimReticleWasOnEnemy_ = isTargetingEnemy;
+            aimReticleHitPop_ = (std::max)(0.0f, aimReticleHitPop_ - kDeltaTime * 3.0f);
+            aimReticleAnimTime_ += kDeltaTime;
 
             // ── ロックオンモード＆通常左クリック射撃の制御 ──
             if (lockOnCooldownTimer_ > 0.0f) {
@@ -5373,26 +5449,7 @@ void GamePlayScene::Update() {
             float bodyBounce = std::sin(bossTime_ * 2.0f) * bossBodyBounceRange_;
             Vector3 currentBossPos = GetBossPosition(bodyBounce, 0.0f);
 
-            // 攻撃する右前脚（腕：i=5）のみに紫の煙を纏わせるヘルパー
-            auto emitPurpleArmSmoke = [&](const Vector3& vel) {
-                if (!bossLegTransformData_[5]) return;
-                const Matrix4x4& w = bossLegTransformData_[5]->World;
-                Vector3 legDir = { w.m[2][0], w.m[2][1], w.m[2][2] };
-                Vector3 legRoot = { w.m[3][0], w.m[3][1], w.m[3][2] };
-                float dirLen = std::sqrt(legDir.x * legDir.x + legDir.y * legDir.y + legDir.z * legDir.z);
-                if (dirLen > 0.001f) {
-                    legDir = { legDir.x / dirLen, legDir.y / dirLen, legDir.z / dirLen };
-                }
-                float legLen = bossLegScale_ * 0.55f;
-                Vector3 legTip = Add(legRoot, Scale(legDir, legLen));
-                Vector3 legMid = Scale(Add(legRoot, legTip), 0.5f);
-
-                // 腕の根元〜先端を覆うように3点からシェーダー流体オーラを発生（軽量＆高視認性）
-                particleManager_->EmitEvilAura(legRoot, 1, 1.45f, 3.8f, vel);
-                particleManager_->EmitEvilAura(legMid,  2, 1.70f, 4.6f, vel);
-                particleManager_->EmitEvilAura(legTip,  1, 1.50f, 4.0f, vel);
-            };
-
+            // 攻撃する腕への邪悪なオーラ放出は、最新の腕ワールド行列＆接地補正が確定した直後（下方）で行う
             if (bossActionTimer_ <= 5.0f) {
                 // 1. 接近・振りかぶり溜め (0.0〜5.0秒)
                 float t = bossActionTimer_ / 5.0f;
@@ -5400,7 +5457,7 @@ void GamePlayScene::Update() {
                 hasShaken = false; // 振りかぶりフェーズではシェイクフラグをリセット
                 
                 // 振りかぶり中にプレイヤーの位置を追従し、ターゲットエリアを決定（レールローカル横位置で判定するように修正）
-                float playerLocalX = fighterModel_ ? fighterModel_->transform.translate.x : 0.0f;
+                float playerLocalX = fighterModel_ ? fighterModel_->GetTransform().translate.x : 0.0f;
                 if (playerLocalX < -15.0f) {
                     bossAttackTargetArea_ = 0; // 左
                 } else if (playerLocalX > 15.0f) {
@@ -5410,14 +5467,6 @@ void GamePlayScene::Update() {
                 }
                 isBossAttackTargetLocked_ = false;
 
-                // ★★★ 邪悪な流体オーラを腕だけに纏わせる ★★★
-                static int meleeChargeSmokeCounter = 0;
-                if ((++meleeChargeSmokeCounter % 4) == 0) {
-                    Vector3 meleeBossDir = GetRailDirection(fighterWorldZ_ + bossZOffset_);
-                    Vector3 meleeBossVel = Scale(meleeBossDir, boostForwardSpeed_ * 0.95f);
-                    emitPurpleArmSmoke(meleeBossVel);
-                }
-
             } else if (bossActionTimer_ <= 5.3f) {
                 // 2. 振り下ろし叩きつけ (5.0〜5.3秒)
                 bossZOffset_ = 65.0f;
@@ -5425,13 +5474,6 @@ void GamePlayScene::Update() {
                 
                 // 振り下ろし開始時にターゲットエリアをロックオン
                 isBossAttackTargetLocked_ = true;
-
-                static int meleeSwingSmokeCounter = 0;
-                if ((++meleeSwingSmokeCounter % 2) == 0) {
-                    Vector3 meleeSwingDir = GetRailDirection(fighterWorldZ_ + bossZOffset_);
-                    Vector3 meleeSwingVel = Scale(meleeSwingDir, boostForwardSpeed_ * 0.95f);
-                    emitPurpleArmSmoke(meleeSwingVel);
-                }
 
             } else if (bossActionTimer_ <= 6.8f) {
                 // 3. 戻り (5.3〜6.8秒)
@@ -5481,14 +5523,11 @@ void GamePlayScene::Update() {
                         debrisEmitPos_ = Add(targetRailPos, Scale(targetRailRight, targetX));
                         debrisEmitCount_ = 30000;
 
-                        // 叩きつけ時は腕へ追加の紫煙を纏わせ、大音響SEを鳴らす
-                        Vector3 impactArmVel = Scale(targetRailDir, boostForwardSpeed_ * 0.95f);
-                        emitPurpleArmSmoke(impactArmVel);
-                        emitPurpleArmSmoke(impactArmVel);
+                        // 叩きつけ時の大音響SEを鳴らす
                         PlaySE(jumpSE_, false, 1.7f);
 
                         // ダメージ判定
-                        float playerRelX = fighterModel_ ? fighterModel_->transform.translate.x : 0.0f;
+                        float playerRelX = fighterModel_ ? fighterModel_->GetTransform().translate.x : 0.0f;
                         int playerArea = (playerRelX < -15.0f) ? 0 : ((playerRelX > 15.0f) ? 2 : 1);
                         if (playerArea == bossAttackTargetArea_) {
                             playerHP_ -= 25.0f;
@@ -5571,8 +5610,8 @@ void GamePlayScene::Update() {
                     Vector3 pRailRight = CalculateRailRight(pRailDir);
                     Vector3 pRailUp = CalculateRailUp(pRailDir, pRailRight);
                     Vector3 exactFighterPos = Add(pRailPos, Add(
-                        Scale(pRailRight, fighterModel_ ? fighterModel_->transform.translate.x : 0.0f),
-                        Scale(pRailUp, (fighterModel_ ? fighterModel_->transform.translate.y : 0.0f) + 17.0f)
+                        Scale(pRailRight, fighterModel_ ? fighterModel_->GetTransform().translate.x : 0.0f),
+                        Scale(pRailUp, (fighterModel_ ? fighterModel_->GetTransform().translate.y : 0.0f) + 17.0f)
                     ));
 
                     // レール中央付近へ向けて照射（横へ大きく動けば回避可能）
@@ -5603,8 +5642,8 @@ void GamePlayScene::Update() {
             Vector3 pRailRight = CalculateRailRight(pRailDir);
             Vector3 pRailUp = CalculateRailUp(pRailDir, pRailRight);
             Vector3 exactFighterPos = Add(pRailPos, Add(
-                Scale(pRailRight, fighterModel_ ? fighterModel_->transform.translate.x : 0.0f),
-                Scale(pRailUp, (fighterModel_ ? fighterModel_->transform.translate.y : 0.0f) + 17.0f)
+                Scale(pRailRight, fighterModel_ ? fighterModel_->GetTransform().translate.x : 0.0f),
+                Scale(pRailUp, (fighterModel_ ? fighterModel_->GetTransform().translate.y : 0.0f) + 17.0f)
             ));
 
             const float spreadOffsets[3] = { 0.0f, -18.0f, 18.0f };
@@ -5640,8 +5679,8 @@ void GamePlayScene::Update() {
         Vector3 pRailRightWeb = CalculateRailRight(pRailDirWeb);
         Vector3 pRailUpWeb = CalculateRailUp(pRailDirWeb, pRailRightWeb);
         Vector3 exactFighterPosWeb = Add(pRailPosWeb, Add(
-            Scale(pRailRightWeb, fighterModel_ ? fighterModel_->transform.translate.x : 0.0f),
-            Scale(pRailUpWeb, (fighterModel_ ? fighterModel_->transform.translate.y : 0.0f) + 17.0f)
+            Scale(pRailRightWeb, fighterModel_ ? fighterModel_->GetTransform().translate.x : 0.0f),
+            Scale(pRailUpWeb, (fighterModel_ ? fighterModel_->GetTransform().translate.y : 0.0f) + 17.0f)
         ));
 
         for (auto& web : bossWebBullets_) {
@@ -5680,8 +5719,8 @@ void GamePlayScene::Update() {
             if (laserHitCooldown >= 0.2f) {
                 laserHitCooldown = 0.0f;
                 
-                float relX = fighterModel_ ? fighterModel_->transform.translate.x : 0.0f;
-                float relY = fighterModel_ ? fighterModel_->transform.translate.y : 0.0f;
+                float relX = fighterModel_ ? fighterModel_->GetTransform().translate.x : 0.0f;
+                float relY = fighterModel_ ? fighterModel_->GetTransform().translate.y : 0.0f;
                 float dist2D = std::sqrt(relX * relX + relY * relY);
                 
                 // 中央から避けていなければ連続ダメージ
@@ -5733,8 +5772,8 @@ void GamePlayScene::Update() {
         // ── 振りかぶり近接攻撃のアニメーション計算 ──
         camTrans = camera_->GetTransform();
         fighterWorldPos = {
-            camTrans.translate.x + fighterModel_->transform.translate.x,
-            camTrans.translate.y - 3.0f + fighterModel_->transform.translate.y,
+            camTrans.translate.x + fighterModel_->GetTransform().translate.x,
+            camTrans.translate.y - 3.0f + fighterModel_->GetTransform().translate.y,
             fighterWorldZ_
         };
         // 常に右前脚の Pair 1 (i=5) の足で殴る
@@ -6115,6 +6154,34 @@ void GamePlayScene::Update() {
             }
         }
 
+        // ── 攻撃している腕（attackLegIdx）だけに邪悪な流体オーラをリアルタイム密着放出 ──
+        if (!isTitleMode_ && currentPhase_ == GamePhase::kBossFight && !isBossDefeatedSequence_ &&
+            bossActionState_ == BossActionState::kLegAttack && bossActionTimer_ <= 5.45f &&
+            attackLegIdx >= 0 && attackLegIdx < 8 && bossLegTransformData_[attackLegIdx] && particleManager_) {
+            static int s_armAuraEmitCounter = 0;
+            int emitInterval = (bossActionTimer_ > 5.0f) ? 2 : 3; // 振り下ろし中は少し濃密に
+            if ((++s_armAuraEmitCounter % emitInterval) == 0) {
+                const Matrix4x4& legW = bossLegTransformData_[attackLegIdx]->World;
+                auto toWorld = [&](float lx, float ly, float lz) -> Vector3 {
+                    Vector4 wp = Multiply(Vector4{ lx, ly, lz, 1.0f }, legW);
+                    return { wp.x, wp.y, wp.z };
+                };
+                // big+spider+arm.obj の実測中心線（上へアーチを描く腕形状）に沿った5点に密着させる
+                Vector3 pUpper = toWorld(0.0f,  0.11f,  0.26f); // 上腕
+                Vector3 pMidUp = toWorld(0.0f,  0.23f,  0.08f); // 上腕〜肘
+                Vector3 pElbow = toWorld(0.0f,  0.31f, -0.09f); // 肘アーチ頂点
+                Vector3 pFore  = toWorld(0.0f,  0.19f, -0.25f); // 前腕
+                Vector3 pTip   = toWorld(0.0f, -0.12f, -0.41f); // 先端
+
+                Vector3 armFollowVel = Scale(bossRailDir, boostForwardSpeed_ * 0.95f);
+                particleManager_->EmitEvilAura(pUpper, 1, 0.85f, 1.5f, armFollowVel);
+                particleManager_->EmitEvilAura(pMidUp, 1, 0.95f, 1.7f, armFollowVel);
+                particleManager_->EmitEvilAura(pElbow, 1, 1.05f, 1.8f, armFollowVel);
+                particleManager_->EmitEvilAura(pFore,  1, 1.00f, 1.7f, armFollowVel);
+                particleManager_->EmitEvilAura(pTip,   1, 0.90f, 1.5f, armFollowVel);
+            }
+        }
+
         // タイトル画面：前足・中足・後ろ足を含む全8脚(i = 0～7)が空中から地面を踏んだ瞬間に、その爪先の真下へ地割れと土煙を発生させる
         if (isTitleMode_ && bossLegSwingSpeed_ > 0.0f) {
             const float kAerialRatio = 0.46f;
@@ -6218,8 +6285,8 @@ void GamePlayScene::Update() {
             Vector3 playerRailDir = GetRailDirection(fighterWorldZ_);
             Vector3 playerRailRight = CalculateRailRight(playerRailDir);
             Vector3 playerRailUp = CalculateRailUp(playerRailDir, playerRailRight);
-            float playerOffsetUp = fighterModel_->transform.translate.y + 17.0f;
-            fighterWorldPos = Add(playerRailPos, Add(Scale(playerRailRight, fighterModel_->transform.translate.x), Scale(playerRailUp, playerOffsetUp)));
+            float playerOffsetUp = fighterModel_->GetTransform().translate.y + 17.0f;
+            fighterWorldPos = Add(playerRailPos, Add(Scale(playerRailRight, fighterModel_->GetTransform().translate.x), Scale(playerRailUp, playerOffsetUp)));
         }
 
         // グループ中心Zに基づく画面外判定と強制リポップ処理は、一括全滅リポップ制御に移行したため削除しました
@@ -6635,7 +6702,7 @@ void GamePlayScene::Update() {
         playerModel_->Update();
 
         // モデル自体のトランスフォームを適用したWVP/Worldを計算
-        Matrix4x4 modelWorldMatrix = MakeAffineMatrix(playerModel_->transform.scale, playerModel_->transform.rotate, playerModel_->transform.translate);
+        Matrix4x4 modelWorldMatrix = MakeAffineMatrix(playerModel_->GetTransform().scale, playerModel_->GetTransform().rotate, playerModel_->GetTransform().translate);
         
         transformData_->WVP = Multiply(modelWorldMatrix, viewProjectionMatrix);
         transformData_->World = modelWorldMatrix;
@@ -6665,6 +6732,16 @@ void GamePlayScene::Update() {
             nightSkyData_->camYaw = skyYaw;
             nightSkyData_->camPitch = skyPitch;
             nightSkyData_->clearSkyBlend = clearSkyBlend;
+        }
+
+        // 最終直線区間の床・ビル・街灯をカメラ進行に合わせて前方へシームレス循環（ステージ切れ防止）
+        if (!isTitleMode_) {
+            bool isBossIntroForLoop = (bossAppearanceTimer_ > 0.0f);
+            float tAppForLoop = kBossIntroTotalDuration - bossAppearanceTimer_;
+            Vector3 loopRefCamPos = isBossIntroForLoop
+                ? ((tAppForLoop < 15.2f) ? GetBossPosition(0.0f, 0.0f) : camera_->GetTransform().translate)
+                : camera_->GetTransform().translate;
+            RecycleStraightStageObjects(loopRefCamPos.z);
         }
 
         // 夜ステージ用：自機前方（カメラ基準の前方斜め下）を照らすヘッドライトを更新
@@ -6772,9 +6849,9 @@ void GamePlayScene::Update() {
     AdvAnim::Update(cubeSkinCluster_, cubeSkeleton_);
 
     // 描画用のワールド行列を計算（スケルトン全体を移動させるための行列）
-    cubeRenderModel_->transform.translate = Vector3{ 20.0f, 0.0f, 0.0f };
-    cubeRenderModel_->transform.scale = Vector3{ 1.0f, 1.0f, 1.0f };
-    Matrix4x4 cubeBaseWorldMatrix = MakeAffineMatrix(cubeRenderModel_->transform.scale, cubeRenderModel_->transform.rotate, cubeRenderModel_->transform.translate);
+    cubeRenderModel_->GetTransform().translate = Vector3{ 20.0f, 0.0f, 0.0f };
+    cubeRenderModel_->GetTransform().scale = Vector3{ 1.0f, 1.0f, 1.0f };
+    Matrix4x4 cubeBaseWorldMatrix = MakeAffineMatrix(cubeRenderModel_->GetTransform().scale, cubeRenderModel_->GetTransform().rotate, cubeRenderModel_->GetTransform().translate);
 
     // 資料の指示により、スキニングモデルのWVPにはルートジョイントの行列を含めない
     cubeTransformData_->WVP = Multiply(cubeBaseWorldMatrix, viewProjectionMatrix);
@@ -6784,22 +6861,24 @@ void GamePlayScene::Update() {
     animatedCubeAnimationTime_ += kDeltaTime;
     animatedCubeAnimationTime_ = std::fmod(animatedCubeAnimationTime_, animatedCubeAnimation_.duration);
 
-    animatedCubeRenderModel_->transform.rotate.y += 0.02f;
+    animatedCubeRenderModel_->GetTransform().rotate.y += 0.02f;
     AdvAnim::ApplyAnimation(animatedCubeSkeleton_, animatedCubeAnimation_, animatedCubeAnimationTime_);
     AdvAnim::Update(animatedCubeSkeleton_);
 
-    if (animatedCubeRenderModel_ && animatedCubeRenderModel_->skinningData_) {
+    if (animatedCubeRenderModel_ && animatedCubeRenderModel_->GetSkinningData()) {
+        const auto& bones = animatedCubeRenderModel_->GetBones();
+        auto* skinData = animatedCubeRenderModel_->GetSkinningData();
         for (const auto& joint : animatedCubeSkeleton_.joints) {
-            if (animatedCubeRenderModel_->bones_.count(joint.name)) {
-                const auto& bone = animatedCubeRenderModel_->bones_.at(joint.name);
-                animatedCubeRenderModel_->skinningData_->boneMatrices[bone.index] = Multiply(bone.offsetMatrix, joint.skeletonSpaceMatrix);
+            auto boneIt = bones.find(joint.name);
+            if (boneIt != bones.end()) {
+                skinData->boneMatrices[boneIt->second.index] = Multiply(boneIt->second.offsetMatrix, joint.skeletonSpaceMatrix);
             }
         }
     }
 
-    animatedCubeRenderModel_->transform.translate = Vector3{ -20.0f, 0.0f, 0.0f }; // 左側にずらす
-    animatedCubeRenderModel_->transform.scale = Vector3{ 1.0f, 1.0f, 1.0f };
-    Matrix4x4 animatedCubeBaseWorldMatrix = MakeAffineMatrix(animatedCubeRenderModel_->transform.scale, animatedCubeRenderModel_->transform.rotate, animatedCubeRenderModel_->transform.translate);
+    animatedCubeRenderModel_->GetTransform().translate = Vector3{ -20.0f, 0.0f, 0.0f }; // 左側にずらす
+    animatedCubeRenderModel_->GetTransform().scale = Vector3{ 1.0f, 1.0f, 1.0f };
+    Matrix4x4 animatedCubeBaseWorldMatrix = MakeAffineMatrix(animatedCubeRenderModel_->GetTransform().scale, animatedCubeRenderModel_->GetTransform().rotate, animatedCubeRenderModel_->GetTransform().translate);
 
     animatedCubeTransformData_->WVP = Multiply(animatedCubeBaseWorldMatrix, viewProjectionMatrix);
     animatedCubeTransformData_->World = animatedCubeBaseWorldMatrix;
@@ -7357,7 +7436,10 @@ void GamePlayScene::Update() {
             const Matrix4x4 baseRotX    = MakeRotateXMatrix(1.57079632f);
             const Matrix4x4 baseRotY    = MakeRotateYMatrix(1.57079632f);
             const Matrix4x4 rotMat      = Multiply(baseRotX, baseRotY);
-            const Matrix4x4 translateMatrix = MakeTranslateMatrix({ 0.0f, -20.2f, 5000.0f });
+            const Vector3& baseCamPos   = camera_->GetTransform().translate;
+            float snappedGroundX        = std::floor(baseCamPos.x / 1000.0f) * 1000.0f;
+            float snappedGroundZ        = std::floor(baseCamPos.z / 1000.0f) * 1000.0f;
+            const Matrix4x4 translateMatrix = MakeTranslateMatrix({ snappedGroundX, -20.2f, snappedGroundZ });
 
             Matrix4x4 worldMatrix = Multiply(Multiply(scaleMatrix, rotMat), translateMatrix);
             groundBaseTransformData_->World = worldMatrix;
@@ -7392,13 +7474,13 @@ void GamePlayScene::Update() {
         Vector3 playerRailRight = CalculateRailRight(playerRailDir);
         Vector3 playerRailUp = CalculateRailUp(playerRailDir, playerRailRight);
         
-        float playerOffsetUp = fighterModel_->transform.translate.y + 17.0f;
-        fighterWorldPos = Add(playerRailPos, Add(Scale(playerRailRight, fighterModel_->transform.translate.x), Scale(playerRailUp, playerOffsetUp)));
+        float playerOffsetUp = fighterModel_->GetTransform().translate.y + 17.0f;
+        fighterWorldPos = Add(playerRailPos, Add(Scale(playerRailRight, fighterModel_->GetTransform().translate.x), Scale(playerRailUp, playerOffsetUp)));
         
         // 自機の現在のロール・ピッチ角度から R_local を再構築して機体姿勢に同期させる
-        float pitch = fighterModel_->transform.rotate.x;
+        float pitch = fighterModel_->GetTransform().rotate.x;
         float yaw_180 = static_cast<float>(M_PI);
-        float roll = fighterModel_->transform.rotate.z;
+        float roll = fighterModel_->GetTransform().rotate.z;
 
         Matrix4x4 rotateY = MakeRotateYMatrix(yaw_180);
         Matrix4x4 rotateX = MakeRotateXMatrix(pitch);
@@ -8181,7 +8263,7 @@ void GamePlayScene::Draw() {
         commandList->SetGraphicsRootSignature(graphicsPipeline_->GetObject3dRootSignature());
         if (directionalLightResource_) commandList->SetGraphicsRootConstantBufferView(4, directionalLightResource_->GetGPUVirtualAddress());
         if (cameraResource_) commandList->SetGraphicsRootConstantBufferView(5, cameraResource_->GetGPUVirtualAddress());
-        Matrix4x4 debugBaseWorld = MakeAffineMatrix(cubeRenderModel_->transform.scale, cubeRenderModel_->transform.rotate, { 40.0f, 0.0f, 0.0f });
+        Matrix4x4 debugBaseWorld = MakeAffineMatrix(cubeRenderModel_->GetTransform().scale, cubeRenderModel_->GetTransform().rotate, { 40.0f, 0.0f, 0.0f });
         DrawSkeleton(cubeSkeleton_, debugBaseWorld);
     }
 
@@ -8279,9 +8361,9 @@ void GamePlayScene::Draw() {
                         float sy = -h; // 正射影(+Yが上)での上下反転補正
                         float cosR = std::cos(rotZ);
                         float sinR = std::sin(rotZ);
-                        spr->transform.scale = { sx, sy, 1.0f };
-                        spr->transform.rotate = { 0.0f, 0.0f, rotZ };
-                        spr->transform.translate = {
+                        spr->GetTransform().scale = { sx, sy, 1.0f };
+                        spr->GetTransform().rotate = { 0.0f, 0.0f, rotZ };
+                        spr->GetTransform().translate = {
                             cx - (0.5f * sx * cosR + 0.5f * sy * sinR),
                             cy - (-0.5f * sx * sinR + 0.5f * sy * cosR),
                             0.0f
@@ -8531,9 +8613,9 @@ void GamePlayScene::Draw() {
                         float sy = -h;
                         float cosR = std::cos(rotZ);
                         float sinR = std::sin(rotZ);
-                        sp->transform.scale = { sx, sy, 1.0f };
-                        sp->transform.rotate = { 0.0f, 0.0f, rotZ };
-                        sp->transform.translate = {
+                        sp->GetTransform().scale = { sx, sy, 1.0f };
+                        sp->GetTransform().rotate = { 0.0f, 0.0f, rotZ };
+                        sp->GetTransform().translate = {
                             cx - (0.5f * sx * cosR + 0.5f * sy * sinR),
                             cy - (-0.5f * sx * sinR + 0.5f * sy * cosR),
                             0.0f
@@ -8725,9 +8807,9 @@ void GamePlayScene::Draw() {
                         float sy = -h;
                         float cosR = std::cos(rotZ);
                         float sinR = std::sin(rotZ);
-                        sp->transform.scale = { sx, sy, 1.0f };
-                        sp->transform.rotate = { 0.0f, 0.0f, rotZ };
-                        sp->transform.translate = {
+                        sp->GetTransform().scale = { sx, sy, 1.0f };
+                        sp->GetTransform().rotate = { 0.0f, 0.0f, rotZ };
+                        sp->GetTransform().translate = {
                             cx - (0.5f * sx * cosR + 0.5f * sy * sinR),
                             cy - (-0.5f * sx * sinR + 0.5f * sy * cosR),
                             0.0f
@@ -8813,9 +8895,9 @@ void GamePlayScene::Draw() {
                         float sy = -h;
                         float cosR = std::cos(rotZ);
                         float sinR = std::sin(rotZ);
-                        sp->transform.scale = { sx, sy, 1.0f };
-                        sp->transform.rotate = { 0.0f, 0.0f, rotZ };
-                        sp->transform.translate = {
+                        sp->GetTransform().scale = { sx, sy, 1.0f };
+                        sp->GetTransform().rotate = { 0.0f, 0.0f, rotZ };
+                        sp->GetTransform().translate = {
                             cx - (0.5f * sx * cosR + 0.5f * sy * sinR),
                             cy - (-0.5f * sx * sinR + 0.5f * sy * cosR),
                             0.0f
@@ -9334,8 +9416,41 @@ void GamePlayScene::Draw() {
                     // 5. 最前面2D照準レティクル（従来の3D照準と同じ見かけサイズ136pxで、ボスや敵の体に隠れず常に鮮明に表示）
                     bool hideReticleForTransition2D = LoadingScreen::GetInstance()->ShouldHideInGamePlayer();
                     if (!isPlayerDeathSequence_ && !hideReticleForTransition2D && aimReticle2DSprite_) {
-                        float retSize = isLockOnMode_ ? 148.0f : 136.0f;
-                        drawHudCentered(aimReticle2DSprite_.get(), lockOnCursorScreenPos_.x, lockOnCursorScreenPos_.y, retSize, retSize, 0.0f, aimReticleColor_);
+                        float baseSize = isLockOnMode_ ? 148.0f : 136.0f;
+                        float popT = aimReticleHitPop_;
+                        float cx = lockOnCursorScreenPos_.x;
+                        float cy = lockOnCursorScreenPos_.y;
+                        bool onEnemy = aimReticleWasOnEnemy_;
+                        // 照準自体は常にカーソル位置に表示。敵を隠さないよう中心は空け、色と大きさの変化で重なりを知らせる
+                        float ease = popT * popT;
+                        float curSize = baseSize * (1.0f + 0.30f * ease); // 重なった瞬間に少し大きく→徐々に元へ
+                        // 黒縁(以前の表示に戻す)
+                        for (int k = 0; k < 8; ++k) {
+                            float ang = static_cast<float>(k) * static_cast<float>(M_PI) * 0.25f;
+                            drawHudCentered(aimReticleOutlineSprites_[k].get(), cx + std::cos(ang) * 3.2f, cy + std::sin(ang) * 3.2f, curSize, curSize, 0.0f, Vector4{ 0.0f, 0.0f, 0.0f, 1.0f });
+                        }
+                        // 緑線を太く(4方向に0.9pxずらして重ねる)
+                        for (int k = 0; k < 4; ++k) {
+                            float ang = static_cast<float>(k) * static_cast<float>(M_PI) * 0.5f + static_cast<float>(M_PI) * 0.25f;
+                            drawHudCentered(aimReticleBoldSprites_[k].get(), cx + std::cos(ang) * 0.9f, cy + std::sin(ang) * 0.9f, curSize, curSize, 0.0f, aimReticleColor_);
+                        }
+                        if (onEnemy) {
+                            float pulse = 0.5f + 0.5f * std::sin(aimReticleAnimTime_ * 10.0f);
+                            // 照準のすぐ外側を縮みながら挟み込む四隅ブラケット(照準と一緒に動く)
+                            float half = curSize * 0.5f * (1.0f + 0.35f * ease) + 4.0f * pulse;
+                            float bSize = 30.0f;
+                            const float offX[4] = { -1.0f,  1.0f,  1.0f, -1.0f };
+                            const float offY[4] = {  1.0f,  1.0f, -1.0f, -1.0f };
+                            const float rot[4]  = { 0.0f, static_cast<float>(M_PI) * 0.5f, static_cast<float>(M_PI), -static_cast<float>(M_PI) * 0.5f };
+                            for (int c = 0; c < 4; ++c) {
+                                // ブラケットの黒縁(同サイズを8方向にずらして描く: 中は塗りつぶさない)
+                                for (int k = 0; k < 8; ++k) {
+                                    float ang = static_cast<float>(k) * static_cast<float>(M_PI) * 0.25f;
+                                    drawHudCentered(lockOnBracketSprites_[0][c].get(), cx + offX[c] * half + std::cos(ang) * 2.5f, cy + offY[c] * half + std::sin(ang) * 2.5f, bSize, bSize, rot[c], Vector4{ 0.0f, 0.0f, 0.0f, 0.9f });
+                                }
+                                drawHudCentered(lockOnBracketSprites_[0][c].get(), cx + offX[c] * half, cy + offY[c] * half, bSize, bSize, rot[c], isLockOnMode_ ? aimReticleColor_ : Vector4{ 1.0f, 0.85f, 0.10f, 1.0f });
+                            }
+                        }
                     }
                 }
             }
@@ -9366,9 +9481,9 @@ void GamePlayScene::Draw() {
                             float sinR = std::sin(rotZ);
                             float tx = cx - (w * 0.5f) * cosR - (h * 0.5f) * sinR;
                             float ty = cy - (w * 0.5f) * sinR + (h * 0.5f) * cosR;
-                            sp->transform.translate = { tx, ty, 0.0f };
-                            sp->transform.scale = { w, -h, 1.0f };
-                            sp->transform.rotate = { 0.0f, 0.0f, rotZ };
+                            sp->GetTransform().translate = { tx, ty, 0.0f };
+                            sp->GetTransform().scale = { w, -h, 1.0f };
+                            sp->GetTransform().rotate = { 0.0f, 0.0f, rotZ };
                             sp->SetColor(col);
                             sp->Draw(commandList, viewProjSprite);
                         };
@@ -9390,9 +9505,9 @@ void GamePlayScene::Draw() {
                         // ① 画面全体の赤い緊急パルス背景（ビートに合わせて鋭く明滅）
                         if (warningRedOverlaySprite_) {
                             float redPulse = (0.20f + 0.22f * beatImpact + 0.08f * std::sin(warningScrollOffset_ * 18.0f)) * fadeAlpha;
-                            warningRedOverlaySprite_->transform.translate = { -halfClientW, halfClientH, 0.0f };
-                            warningRedOverlaySprite_->transform.scale = { clientW, -clientH, 1.0f };
-                            warningRedOverlaySprite_->transform.rotate = { 0.0f, 0.0f, 0.0f };
+                            warningRedOverlaySprite_->GetTransform().translate = { -halfClientW, halfClientH, 0.0f };
+                            warningRedOverlaySprite_->GetTransform().scale = { clientW, -clientH, 1.0f };
+                            warningRedOverlaySprite_->GetTransform().rotate = { 0.0f, 0.0f, 0.0f };
                             warningRedOverlaySprite_->SetColor({ 1.0f, 0.03f, 0.03f, redPulse });
                             warningRedOverlaySprite_->Draw(commandList, viewProjSprite);
                         }
@@ -9411,16 +9526,16 @@ void GamePlayScene::Draw() {
                                 float topX = -halfClientW - tapeWidth + topOffset + k * tapeWidth;
                                 if (warningTapeTopSprites_[k]) {
                                     warningTapeTopSprites_[k]->SetColor({ 1.0f, 1.0f, 1.0f, 1.0f * fadeAlpha });
-                                    warningTapeTopSprites_[k]->transform.translate = { topX, halfClientH, 0.0f };
-                                    warningTapeTopSprites_[k]->transform.scale = { tapeWidth, -tapeHeight, 1.0f };
+                                    warningTapeTopSprites_[k]->GetTransform().translate = { topX, halfClientH, 0.0f };
+                                    warningTapeTopSprites_[k]->GetTransform().scale = { tapeWidth, -tapeHeight, 1.0f };
                                     warningTapeTopSprites_[k]->Draw(commandList, viewProjSprite);
                                 }
 
                                 float botX = -halfClientW - tapeWidth + bottomOffset + k * tapeWidth;
                                 if (warningTapeBottomSprites_[k]) {
                                     warningTapeBottomSprites_[k]->SetColor({ 1.0f, 1.0f, 1.0f, 1.0f * fadeAlpha });
-                                    warningTapeBottomSprites_[k]->transform.translate = { botX, -halfClientH + tapeHeight, 0.0f };
-                                    warningTapeBottomSprites_[k]->transform.scale = { tapeWidth, -tapeHeight, 1.0f };
+                                    warningTapeBottomSprites_[k]->GetTransform().translate = { botX, -halfClientH + tapeHeight, 0.0f };
+                                    warningTapeBottomSprites_[k]->GetTransform().scale = { tapeWidth, -tapeHeight, 1.0f };
                                     warningTapeBottomSprites_[k]->Draw(commandList, viewProjSprite);
                                 }
                             }
@@ -9605,9 +9720,9 @@ void GamePlayScene::Draw() {
                             float sinR = std::sin(rotZ);
                             float tx = cx - (w * 0.5f) * cosR - (h * 0.5f) * sinR;
                             float ty = cy - (w * 0.5f) * sinR + (h * 0.5f) * cosR;
-                            sp->transform.translate = { tx, ty, 0.0f };
-                            sp->transform.scale = { w, -h, 1.0f };
-                            sp->transform.rotate = { 0.0f, 0.0f, rotZ };
+                            sp->GetTransform().translate = { tx, ty, 0.0f };
+                            sp->GetTransform().scale = { w, -h, 1.0f };
+                            sp->GetTransform().rotate = { 0.0f, 0.0f, rotZ };
                             sp->SetColor(col);
                             sp->Draw(commandList, viewProjSprite);
                         };
@@ -10015,7 +10130,7 @@ void GamePlayScene::UpdateDemo(float deltaTime) {
         float hoverY = std::sin(randomEffectTime_ * 3.0f) * 0.15f;
         currentFighterPos_ = playerPos_;
         currentFighterPos_.y += hoverY;
-        fighterModel_->transform.rotate.z = 0.0f;
+        fighterModel_->GetTransform().rotate.z = 0.0f;
         
         if (attackTrigger) {
             for (int i = 0; i < kMaxShotBeams; ++i) {
@@ -10041,7 +10156,7 @@ void GamePlayScene::UpdateDemo(float deltaTime) {
             currentFighterPos_ = playerPos_;
             float hoverY = std::sin(randomEffectTime_ * 3.0f) * 0.15f;
             currentFighterPos_.y += hoverY;
-            fighterModel_->transform.rotate.z = 0.0f;
+            fighterModel_->GetTransform().rotate.z = 0.0f;
 
             if (attackTrigger) {
                 meleeState_ = MeleeState::kDash;
@@ -10062,7 +10177,7 @@ void GamePlayScene::UpdateDemo(float deltaTime) {
             currentFighterPos_.z = std::lerp(playerPos_.z, targetPos_.z - 1.5f, t * t);
             
             // バレルスピン
-            fighterModel_->transform.rotate.z = t * static_cast<float>(M_PI) * 4.0f;
+            fighterModel_->GetTransform().rotate.z = t * static_cast<float>(M_PI) * 4.0f;
             
             if (t >= 1.0f) {
                 meleeState_ = MeleeState::kHit;
@@ -10095,12 +10210,12 @@ void GamePlayScene::UpdateDemo(float deltaTime) {
             currentFighterPos_.z = std::lerp(targetPos_.z - 1.5f, playerPos_.z, t);
             
             // 回転を徐々に戻す
-            fighterModel_->transform.rotate.z = (1.0f - t) * static_cast<float>(M_PI) * 4.0f;
+            fighterModel_->GetTransform().rotate.z = (1.0f - t) * static_cast<float>(M_PI) * 4.0f;
             
             if (t >= 1.0f) {
                 meleeState_ = MeleeState::kIdle;
                 meleeTimer_ = 0.0f;
-                fighterModel_->transform.rotate.z = 0.0f;
+                fighterModel_->GetTransform().rotate.z = 0.0f;
             }
         }
     }
@@ -10152,13 +10267,13 @@ void GamePlayScene::UpdateDemo(float deltaTime) {
 
     // 7. 自機と標的の行列更新
     if (fighterModel_ && fighterTransformResource_) {
-        fighterModel_->transform.translate = currentFighterPos_;
+        fighterModel_->GetTransform().translate = currentFighterPos_;
         
         float recoilPitch = 0.0f;
         if (attackMode_ == AttackMode::kShooting && attackTrigger) recoilPitch = 0.12f;
         else if (meleeState_ == MeleeState::kDash) recoilPitch = -0.2f;
         
-        fighterModel_->transform.rotate.x = std::lerp(fighterModel_->transform.rotate.x, recoilPitch, 0.1f);
+        fighterModel_->GetTransform().rotate.x = std::lerp(fighterModel_->GetTransform().rotate.x, recoilPitch, 0.1f);
         
         Matrix4x4 worldMatrix;
         if (sceneMode_ == SceneMode::kFighter) {
@@ -10168,9 +10283,9 @@ void GamePlayScene::UpdateDemo(float deltaTime) {
             Vector3 playerRailUp = CalculateRailUp(playerRailDir, playerRailRight);
 
             // ローカルの回転（ロール、ピッチ、ヨウは180度反転）
-            float pitch = fighterModel_->transform.rotate.x;
+            float pitch = fighterModel_->GetTransform().rotate.x;
             float yaw_180 = static_cast<float>(M_PI);
-            float roll = fighterModel_->transform.rotate.z;
+            float roll = fighterModel_->GetTransform().rotate.z;
 
             Matrix4x4 rotateY = MakeRotateYMatrix(yaw_180);
             Matrix4x4 rotateX = MakeRotateXMatrix(pitch);
@@ -10194,7 +10309,7 @@ void GamePlayScene::UpdateDemo(float deltaTime) {
             // 通常のアフィン行列
             worldMatrix = MakeAffineMatrix(
                 Vector3{0.5f, 0.5f, 0.5f},
-                fighterModel_->transform.rotate,
+                fighterModel_->GetTransform().rotate,
                 currentFighterPos_
             );
         }
@@ -10228,172 +10343,207 @@ void GamePlayScene::UpdateDemo(float deltaTime) {
 }
 
 void GamePlayScene::EmitHitEffect(const Vector3& pos) {
-    bool isMelee = (attackMode_ == AttackMode::kMelee);
+    const bool isMelee = (attackMode_ == AttackMode::kMelee);
+    const int presetIdx = std::clamp(selectedEffectPreset_, 0, kEffectPresetCount - 1);
+
+    // エフェクト放出種別とパラメータ定義（データドリブンテーブル）
+    enum class EmitKind {
+        kNone,
+        kCustomSparks,
+        kFlame,
+        kLightning,
+        kSlash,
+        kGravityVortex,
+        kGravityOut,
+        kGlacial,
+        kDigitalGlitch,
+        kAeroWind,
+        kHolyLight,
+        kChaosVoid,
+        kRing,
+        kCylinder,
+        kLaserThread
+    };
+    struct EmitCall {
+        EmitKind kind = EmitKind::kNone;
+        float speedMul = 1.0f;
+        float countMul = 1.0f;
+        bool useBaseColor = true;
+        Vector3 fixedColor = { 1.0f, 1.0f, 1.0f };
+        Vector3 offset = { 0.0f, 0.0f, 0.0f };
+        float gravityOverride = -999.0f; // -999 の場合は effectGravity_ + gravityOffset を使用
+        float gravityOffset = 0.0f;
+    };
+
+    auto dispatchEmit = [&](const EmitCall& c) {
+        if (c.kind == EmitKind::kNone) return;
+        const Vector3 p = Add(pos, c.offset);
+        const Vector3 col = c.useBaseColor ? effectBaseColor_ : c.fixedColor;
+        const float spd = effectParticleSpeed_ * c.speedMul;
+        const int cnt = static_cast<int>(effectParticleCount_ * c.countMul);
+        const float grav = (c.gravityOverride > -900.0f) ? c.gravityOverride : (effectGravity_ + c.gravityOffset);
+
+        switch (c.kind) {
+        case EmitKind::kCustomSparks:  particleManager_->EmitCustomSparks(p, spd, cnt, col, grav); break;
+        case EmitKind::kFlame:         particleManager_->EmitFlame(p, spd, cnt, col); break;
+        case EmitKind::kLightning:     particleManager_->EmitLightning(p, spd, cnt, col); break;
+        case EmitKind::kSlash:         particleManager_->EmitSlash(p, spd, cnt, col); break;
+        case EmitKind::kGravityVortex: particleManager_->EmitGravityVortex(p, spd, cnt, col); break;
+        case EmitKind::kGravityOut:    particleManager_->EmitGravityOut(p, cnt, col); break;
+        case EmitKind::kGlacial:       particleManager_->EmitGlacial(p, spd, cnt, col); break;
+        case EmitKind::kDigitalGlitch: particleManager_->EmitDigitalGlitch(p, spd, cnt, col); break;
+        case EmitKind::kAeroWind:      particleManager_->EmitAeroWind(p, spd, cnt, col); break;
+        case EmitKind::kHolyLight:     particleManager_->EmitHolyLight(p, spd, cnt, col); break;
+        case EmitKind::kChaosVoid:     particleManager_->EmitChaosVoid(p, spd, cnt, col); break;
+        case EmitKind::kRing:          if (c.useBaseColor) particleManager_->EmitRing(p, col); else particleManager_->EmitRing(p); break;
+        case EmitKind::kCylinder:      if (c.useBaseColor) particleManager_->EmitCylinder(p, col); else particleManager_->EmitCylinder(p); break;
+        case EmitKind::kLaserThread:   particleManager_->EmitLaserThread(p, pos); break;
+        default: break;
+        }
+    };
+
+    constexpr int kMaxCallsPerPreset = 8;
+    // 近接モード（打撃・斬撃）のプリセット別放出テーブル
+    static constexpr EmitCall kMeleeRecipes[kEffectPresetCount][kMaxCallsPerPreset] = {
+        { // 0: 通常近接
+            { EmitKind::kSlash, 1.5f, 1.2f, true },
+            { EmitKind::kSlash, 1.2f, 0.8f, false, { 1.0f, 1.0f, 1.0f } },
+            { EmitKind::kCustomSparks, 1.8f, 1.5f, true, {}, {}, -999.0f, 0.5f },
+        },
+        { // 1: 火炎近接
+            { EmitKind::kFlame, 1.2f, 1.3f, true },
+            { EmitKind::kSlash, 1.6f, 1.0f, false, { 1.0f, 0.3f, 0.0f } },
+            { EmitKind::kSlash, 1.4f, 0.8f, false, { 1.0f, 0.8f, 0.2f } },
+            { EmitKind::kCylinder, 1.0f, 1.0f, false },
+            { EmitKind::kCustomSparks, 1.6f, 1.0f, true, {}, {}, 0.6f },
+        },
+        { // 2: 雷撃近接
+            { EmitKind::kLightning, 2.0f, 1.3f, true },
+            { EmitKind::kSlash, 1.6f, 1.0f, false, { 0.2f, 0.9f, 1.0f } },
+            { EmitKind::kLaserThread, 1.0f, 1.0f, false, {}, { -12.0f, 0.0f, 0.0f } },
+            { EmitKind::kLaserThread, 1.0f, 1.0f, false, {}, {  12.0f, 0.0f, 0.0f } },
+            { EmitKind::kLaserThread, 1.0f, 1.0f, false, {}, {   0.0f,-12.0f, 0.0f } },
+            { EmitKind::kLaserThread, 1.0f, 1.0f, false, {}, {   0.0f, 12.0f, 0.0f } },
+            { EmitKind::kCylinder, 1.0f, 1.0f, false },
+        },
+        { // 3: 真空斬撃近接
+            { EmitKind::kSlash, 1.8f, 1.5f, true },
+            { EmitKind::kSlash, 1.5f, 1.0f, false, { 0.7f, 1.0f, 0.8f } },
+            { EmitKind::kSlash, 1.3f, 0.8f, false, { 1.0f, 1.0f, 1.0f } },
+            { EmitKind::kRing, 1.0f, 1.0f, false, {}, { 0.0f, 0.0f, -0.8f } },
+            { EmitKind::kRing, 1.0f, 1.0f, false, {}, { 0.0f, 0.0f,  0.8f } },
+        },
+        { // 4: 特異点近接
+            { EmitKind::kGravityVortex, 0.9f, 1.3f, true },
+            { EmitKind::kGravityOut, 1.0f, 1.3f, true },
+            { EmitKind::kSlash, 1.6f, 1.0f, false, { 0.6f, 0.1f, 0.9f } },
+            { EmitKind::kCylinder, 1.0f, 1.0f, false },
+        },
+        { // 5: 氷結近接
+            { EmitKind::kGlacial, 1.2f, 1.4f, true },
+            { EmitKind::kSlash, 1.6f, 1.0f, false, { 0.5f, 0.8f, 1.0f } },
+            { EmitKind::kRing, 1.0f, 1.0f, false },
+            { EmitKind::kRing, 1.0f, 1.0f, false, {}, { 0.0f, 0.0f, -1.0f } },
+        },
+        { // 6: デジタル近接
+            { EmitKind::kDigitalGlitch, 1.3f, 1.4f, true },
+            { EmitKind::kSlash, 1.5f, 1.0f, false, { 0.0f, 1.0f, 0.4f } },
+            { EmitKind::kSlash, 1.5f, 1.0f, false, { 1.0f, 0.0f, 0.8f } },
+            { EmitKind::kCylinder, 1.0f, 1.0f, false },
+        },
+        { // 7: 風竜巻近接
+            { EmitKind::kAeroWind, 1.2f, 1.3f, true },
+            { EmitKind::kSlash, 1.8f, 1.0f, false, { 0.8f, 1.0f, 0.9f } },
+            { EmitKind::kCylinder, 1.0f, 1.0f, false },
+            { EmitKind::kRing, 1.0f, 1.0f, false },
+        },
+        { // 8: 神聖近接
+            { EmitKind::kHolyLight, 1.2f, 1.3f, true },
+            { EmitKind::kSlash, 1.6f, 1.0f, false, { 1.0f, 0.95f, 0.7f } },
+            { EmitKind::kLaserThread, 1.0f, 1.0f, false, {}, {  0.0f, 25.0f,  0.0f } },
+            { EmitKind::kLaserThread, 1.0f, 1.0f, false, {}, { -5.0f, 20.0f, -3.0f } },
+            { EmitKind::kLaserThread, 1.0f, 1.0f, false, {}, {  5.0f, 20.0f,  3.0f } },
+            { EmitKind::kCylinder, 1.0f, 1.0f, false },
+        },
+        { // 9: カオス近接
+            { EmitKind::kChaosVoid, 1.2f, 1.3f, true },
+            { EmitKind::kLightning, 1.8f, 0.8f, false, { 0.8f, 0.0f, 0.9f } },
+            { EmitKind::kSlash, 1.6f, 1.0f, false, { 0.4f, 0.0f, 0.6f } },
+            { EmitKind::kGravityVortex, 0.8f, 0.6f, false, { 0.1f, 0.0f, 0.2f } },
+            { EmitKind::kCylinder, 1.0f, 1.0f, false },
+        },
+    };
+
+    // 射撃モード（ビームヒット）のプリセット別放出テーブル
+    static constexpr EmitCall kShotRecipes[kEffectPresetCount][kMaxCallsPerPreset] = {
+        { // 0: 通常スパーク
+            { EmitKind::kCustomSparks, 1.0f, 1.0f, true },
+            { EmitKind::kRing, 1.0f, 1.0f, true },
+        },
+        { // 1: 火炎バースト
+            { EmitKind::kFlame, 0.8f, 1.0f, true },
+            { EmitKind::kCylinder, 1.0f, 1.0f, true },
+            { EmitKind::kRing, 1.0f, 1.0f, true },
+            { EmitKind::kCustomSparks, 1.5f, 0.5f, true, {}, {}, 0.45f },
+        },
+        { // 2: 超高圧放電
+            { EmitKind::kLightning, 1.8f, 1.0f, true },
+            { EmitKind::kLaserThread, 1.0f, 1.0f, false, {}, { -8.0f,  0.0f, 0.0f } },
+            { EmitKind::kLaserThread, 1.0f, 1.0f, false, {}, {  8.0f,  0.0f, 0.0f } },
+            { EmitKind::kLaserThread, 1.0f, 1.0f, false, {}, {  0.0f, -8.0f, 0.0f } },
+            { EmitKind::kLaserThread, 1.0f, 1.0f, false, {}, {  0.0f,  8.0f, 0.0f } },
+            { EmitKind::kCylinder, 1.0f, 1.0f, true },
+        },
+        { // 3: 真空斬撃
+            { EmitKind::kSlash, 1.5f, 1.0f, true },
+            { EmitKind::kRing, 1.0f, 1.0f, true },
+            { EmitKind::kRing, 1.0f, 1.0f, true, {}, { 0.0f, 0.0f, 1.0f } },
+        },
+        { // 4: 特異点爆発
+            { EmitKind::kGravityVortex, 0.8f, 1.0f, true },
+            { EmitKind::kCylinder, 1.0f, 1.0f, true },
+            { EmitKind::kRing, 1.0f, 1.0f, true },
+            { EmitKind::kGravityOut, 1.0f, 1.0f, true },
+        },
+        { // 5: 氷結・氷華
+            { EmitKind::kGlacial, 1.0f, 1.0f, true },
+        },
+        { // 6: デジタルバグ
+            { EmitKind::kDigitalGlitch, 1.0f, 1.0f, true },
+        },
+        { // 7: 風・竜巻
+            { EmitKind::kAeroWind, 1.0f, 1.0f, true },
+            { EmitKind::kRing, 1.0f, 1.0f, true },
+            { EmitKind::kCylinder, 1.0f, 1.0f, true },
+        },
+        { // 8: 神聖・天光
+            { EmitKind::kHolyLight, 1.0f, 1.0f, true },
+        },
+        { // 9: カオスボイド・闇物質
+            { EmitKind::kChaosVoid, 1.0f, 1.0f, true },
+            { EmitKind::kLightning, 1.5f, 0.5f, false, { 0.8f, 0.0f, 0.9f } },
+            { EmitKind::kGravityVortex, 0.7f, 0.5f, false, { 0.1f, 0.0f, 0.2f } },
+            { EmitKind::kCylinder, 1.0f, 1.0f, true },
+            { EmitKind::kRing, 1.0f, 1.0f, true },
+        },
+    };
 
     if (isMelee) {
-        // ── 近接（打撃・斬撃）モード専用の豪華複合エフェクト ──
-        // 基本的な打撃衝撃波リングとシリンダーの重ね合わせ
+        // 近接モード共通の衝撃波リング＋シリンダーを重ね合わせ
         particleManager_->EmitRing(pos);
-        particleManager_->EmitRing(Add(pos, { 0.0f, 0.0f, 0.8f })); // 二重衝撃波
+        particleManager_->EmitRing(Add(pos, { 0.0f, 0.0f, 0.8f }));
         particleManager_->EmitCylinder(pos);
-
-        switch (selectedEffectPreset_) {
-        case 0: // 通常近接
-            // 巨大な十字・X字斬撃軌跡と、重みのあるスパーク
-            particleManager_->EmitSlash(pos, effectParticleSpeed_ * 1.5f, static_cast<int>(effectParticleCount_ * 1.2f), effectBaseColor_);
-            particleManager_->EmitSlash(pos, effectParticleSpeed_ * 1.2f, static_cast<int>(effectParticleCount_ * 0.8f), { 1.0f, 1.0f, 1.0f });
-            particleManager_->EmitCustomSparks(pos, effectParticleSpeed_ * 1.8f, static_cast<int>(effectParticleCount_ * 1.5f), effectBaseColor_, effectGravity_ + 0.5f);
-            break;
-
-        case 1: // 火炎近接
-            // 巨大炎スラッシュ ＋ 炎バースト ＋ 飛び散る残り火
-            particleManager_->EmitFlame(pos, effectParticleSpeed_ * 1.2f, static_cast<int>(effectParticleCount_ * 1.3f), effectBaseColor_);
-            particleManager_->EmitSlash(pos, effectParticleSpeed_ * 1.6f, effectParticleCount_, { 1.0f, 0.3f, 0.0f });
-            particleManager_->EmitSlash(pos, effectParticleSpeed_ * 1.4f, static_cast<int>(effectParticleCount_ * 0.8f), { 1.0f, 0.8f, 0.2f });
-            particleManager_->EmitCylinder(pos);
-            particleManager_->EmitCustomSparks(pos, effectParticleSpeed_ * 1.6f, effectParticleCount_, effectBaseColor_, 0.6f);
-            break;
-
-        case 2: // 雷撃近接
-            // 雷刃十字斬 ＋ 四方からの放電スレッド収縮 ＋ 超高圧放電リング
-            particleManager_->EmitLightning(pos, effectParticleSpeed_ * 2.0f, static_cast<int>(effectParticleCount_ * 1.3f), effectBaseColor_);
-            particleManager_->EmitSlash(pos, effectParticleSpeed_ * 1.6f, effectParticleCount_, { 0.2f, 0.9f, 1.0f });
-            particleManager_->EmitLaserThread(Add(pos, { -12.0f, 0.0f, 0.0f }), pos);
-            particleManager_->EmitLaserThread(Add(pos, { 12.0f, 0.0f, 0.0f }), pos);
-            particleManager_->EmitLaserThread(Add(pos, { 0.0f, -12.0f, 0.0f }), pos);
-            particleManager_->EmitLaserThread(Add(pos, { 0.0f, 12.0f, 0.0f }), pos);
-            particleManager_->EmitCylinder(pos);
-            break;
-
-        case 3: // 真空斬撃近接
-            // 鋭く交叉する真空の風刃（4枚刃） ＋ 多重真空リング
-            particleManager_->EmitSlash(pos, effectParticleSpeed_ * 1.8f, static_cast<int>(effectParticleCount_ * 1.5f), effectBaseColor_);
-            particleManager_->EmitSlash(pos, effectParticleSpeed_ * 1.5f, effectParticleCount_, { 0.7f, 1.0f, 0.8f });
-            particleManager_->EmitSlash(pos, effectParticleSpeed_ * 1.3f, static_cast<int>(effectParticleCount_ * 0.8f), { 1.0f, 1.0f, 1.0f });
-            particleManager_->EmitRing(Add(pos, { 0.0f, 0.0f, -0.8f }));
-            particleManager_->EmitRing(Add(pos, { 0.0f, 0.0f, 0.8f }));
-            break;
-
-        case 4: // 特異点近接
-            // 重力吸い込みから瞬時に空間を切り裂く重力崩壊斬撃
-            particleManager_->EmitGravityVortex(pos, effectParticleSpeed_ * 0.9f, static_cast<int>(effectParticleCount_ * 1.3f), effectBaseColor_);
-            particleManager_->EmitGravityOut(pos, static_cast<int>(effectParticleCount_ * 1.3f), effectBaseColor_);
-            particleManager_->EmitSlash(pos, effectParticleSpeed_ * 1.6f, effectParticleCount_, { 0.6f, 0.1f, 0.9f });
-            particleManager_->EmitCylinder(pos);
-            break;
-
-        case 5: // 氷結近接
-            // 巨大氷華の破砕 ＋ 氷の鋭いクロス斬撃
-            particleManager_->EmitGlacial(pos, effectParticleSpeed_ * 1.2f, static_cast<int>(effectParticleCount_ * 1.4f), effectBaseColor_);
-            particleManager_->EmitSlash(pos, effectParticleSpeed_ * 1.6f, effectParticleCount_, { 0.5f, 0.8f, 1.0f });
-            particleManager_->EmitRing(pos);
-            particleManager_->EmitRing(Add(pos, { 0.0f, 0.0f, -1.0f }));
-            break;
-
-        case 6: // デジタル近接
-            // デジタルバグ ＋ マゼンタとグリーンの交差スライスカッター
-            particleManager_->EmitDigitalGlitch(pos, effectParticleSpeed_ * 1.3f, static_cast<int>(effectParticleCount_ * 1.4f), effectBaseColor_);
-            particleManager_->EmitSlash(pos, effectParticleSpeed_ * 1.5f, effectParticleCount_, { 0.0f, 1.0f, 0.4f });
-            particleManager_->EmitSlash(pos, effectParticleSpeed_ * 1.5f, effectParticleCount_, { 1.0f, 0.0f, 0.8f });
-            particleManager_->EmitCylinder(pos);
-            break;
-
-        case 7: // 風竜巻近接
-            // 竜巻渦巻き ＋ 高速回転する風の斬撃
-            particleManager_->EmitAeroWind(pos, effectParticleSpeed_ * 1.2f, static_cast<int>(effectParticleCount_ * 1.3f), effectBaseColor_);
-            particleManager_->EmitSlash(pos, effectParticleSpeed_ * 1.8f, effectParticleCount_, { 0.8f, 1.0f, 0.9f });
-            particleManager_->EmitCylinder(pos);
-            particleManager_->EmitRing(pos);
-            break;
-
-        case 8: // 神聖近接
-            // 天から降り注ぐ極太の光の柱 ＋ 黄金の十字斬撃 ＋ 聖なる光輪
-            particleManager_->EmitHolyLight(pos, effectParticleSpeed_ * 1.2f, static_cast<int>(effectParticleCount_ * 1.3f), effectBaseColor_);
-            particleManager_->EmitSlash(pos, effectParticleSpeed_ * 1.6f, effectParticleCount_, { 1.0f, 0.95f, 0.7f });
-            particleManager_->EmitLaserThread(Add(pos, { 0.0f, 25.0f, 0.0f }), pos);
-            particleManager_->EmitLaserThread(Add(pos, { -5.0f, 20.0f, -3.0f }), pos);
-            particleManager_->EmitLaserThread(Add(pos, { 5.0f, 20.0f, 3.0f }), pos);
-            particleManager_->EmitCylinder(pos);
-            break;
-
-        case 9: // カオス近接
-            // 混沌物質の炸裂 ＋ 闇の稲妻 ＋ 混沌の衝撃斬撃 ＋ 特異点渦
-            particleManager_->EmitChaosVoid(pos, effectParticleSpeed_ * 1.2f, static_cast<int>(effectParticleCount_ * 1.3f), effectBaseColor_);
-            particleManager_->EmitLightning(pos, effectParticleSpeed_ * 1.8f, static_cast<int>(effectParticleCount_ * 0.8f), { 0.8f, 0.0f, 0.9f });
-            particleManager_->EmitSlash(pos, effectParticleSpeed_ * 1.6f, effectParticleCount_, { 0.4f, 0.0f, 0.6f });
-            particleManager_->EmitGravityVortex(pos, effectParticleSpeed_ * 0.8f, static_cast<int>(effectParticleCount_ * 0.6f), { 0.1f, 0.0f, 0.2f });
-            particleManager_->EmitCylinder(pos);
-            break;
-        }
-    } else {
-        // ── 射撃（ビームヒット）モードのエフェクト（既存） ──
-        switch (selectedEffectPreset_) {
-        case 0: // 通常スパーク
-            particleManager_->EmitCustomSparks(pos, effectParticleSpeed_, effectParticleCount_, effectBaseColor_, effectGravity_);
-            particleManager_->EmitRing(pos, effectBaseColor_);
-            break;
-            
-        case 1: // 火炎バースト
-            particleManager_->EmitFlame(pos, effectParticleSpeed_ * 0.8f, effectParticleCount_, effectBaseColor_);
-            particleManager_->EmitCylinder(pos, effectBaseColor_);
-            particleManager_->EmitRing(pos, effectBaseColor_);
-            particleManager_->EmitCustomSparks(pos, effectParticleSpeed_ * 1.5f, effectParticleCount_ / 2, effectBaseColor_, 0.45f);
-            break;
-            
-        case 2: // 超高圧放電
-            particleManager_->EmitLightning(pos, effectParticleSpeed_ * 1.8f, effectParticleCount_, effectBaseColor_);
-            particleManager_->EmitLaserThread(Add(pos, {-8.0f,0.0f,0.0f}), pos);
-            particleManager_->EmitLaserThread(Add(pos, {8.0f,0.0f,0.0f}), pos);
-            particleManager_->EmitLaserThread(Add(pos, {0.0f,-8.0f,0.0f}), pos);
-            particleManager_->EmitLaserThread(Add(pos, {0.0f,8.0f,0.0f}), pos);
-            particleManager_->EmitCylinder(pos, effectBaseColor_);
-            break;
-            
-        case 3: // 真空斬撃
-            particleManager_->EmitSlash(pos, effectParticleSpeed_ * 1.5f, effectParticleCount_, effectBaseColor_);
-            particleManager_->EmitRing(pos, effectBaseColor_);
-            particleManager_->EmitRing(Add(pos, {0.0f, 0.0f, 1.0f}), effectBaseColor_);
-            break;
-            
-        case 4: // 特異点爆発
-            particleManager_->EmitGravityVortex(pos, effectParticleSpeed_ * 0.8f, effectParticleCount_, effectBaseColor_);
-            particleManager_->EmitCylinder(pos, effectBaseColor_);
-            particleManager_->EmitRing(pos, effectBaseColor_);
-            particleManager_->EmitGravityOut(pos, effectParticleCount_, effectBaseColor_);
-            break;
-
-        case 5: // 氷結・氷華
-            particleManager_->EmitGlacial(pos, effectParticleSpeed_, effectParticleCount_, effectBaseColor_);
-            break;
-            
-        case 6: // デジタルバグ
-            particleManager_->EmitDigitalGlitch(pos, effectParticleSpeed_, effectParticleCount_, effectBaseColor_);
-            break;
-
-        case 7: // 風・竜巻
-            particleManager_->EmitAeroWind(pos, effectParticleSpeed_, effectParticleCount_, effectBaseColor_);
-            particleManager_->EmitRing(pos, effectBaseColor_);
-            particleManager_->EmitCylinder(pos, effectBaseColor_);
-            break;
-            
-        case 8: // 神聖・天光
-            particleManager_->EmitHolyLight(pos, effectParticleSpeed_, effectParticleCount_, effectBaseColor_);
-            break;
-            
-        case 9: // カオスボイド・闇物質
-            particleManager_->EmitChaosVoid(pos, effectParticleSpeed_, effectParticleCount_, effectBaseColor_);
-            particleManager_->EmitLightning(pos, effectParticleSpeed_ * 1.5f, effectParticleCount_ / 2, {0.8f, 0.0f, 0.9f});
-            particleManager_->EmitGravityVortex(pos, effectParticleSpeed_ * 0.7f, effectParticleCount_ / 2, {0.1f, 0.0f, 0.2f});
-            particleManager_->EmitCylinder(pos, effectBaseColor_);
-            particleManager_->EmitRing(pos, effectBaseColor_);
-            break;
-        }
     }
 
-    // ── ダイナミック画面演出（カメラ揺れ・ラジアルブラー・フラッシュ等）はデモモード時のみ発動（通常プレイでの敵被弾・撃破時は画面を揺らしたりぼかしたりしない） ──
+    const auto* recipe = isMelee ? kMeleeRecipes[presetIdx] : kShotRecipes[presetIdx];
+    for (int i = 0; i < kMaxCallsPerPreset; ++i) {
+        dispatchEmit(recipe[i]);
+    }
+
+    // ダイナミック画面演出（カメラ揺れ・ラジアルブラー・フラッシュ等）はデモモード時のみ発動
     if (isDemoMode_) {
-        float shakeMultiplier = isMelee ? 1.6f : 0.8f;
-        float hitstopMultiplier = isMelee ? 1.8f : 1.0f;
+        const float shakeMultiplier = isMelee ? 1.6f : 0.8f;
+        const float hitstopMultiplier = isMelee ? 1.8f : 1.0f;
 
         activeShakeIntensity_ = cameraShakeIntensity_ * (isMelee ? 1.6f : 0.20f);
         cameraShakeTimer_ = cameraShakeTimeMax_ * shakeMultiplier;
@@ -10402,18 +10552,8 @@ void GamePlayScene::EmitHitEffect(const Vector3& pos) {
         if (useRadialBlur_) {
             blurIntensity_ = maxBlurWidth_ * (isMelee ? 1.5f : 1.0f);
         }
-        if (useImpactFlash_) {
-            flashAlpha_ = isMelee ? 0.80f : 0.55f; // 近接はフラッシュ強め
-            if (selectedEffectPreset_ == 1) flashColor_ = {1.0f, 0.4f, 0.1f, 1.0f};
-            else if (selectedEffectPreset_ == 2) flashColor_ = {0.2f, 0.8f, 1.0f, 1.0f};
-            else if (selectedEffectPreset_ == 4) flashColor_ = {0.15f, 0.0f, 0.25f, 1.0f}; // 特異点は暗い黒紫色
-            else if (selectedEffectPreset_ == 5) flashColor_ = {0.4f, 0.75f, 1.0f, 1.0f};
-            else if (selectedEffectPreset_ == 8) flashColor_ = {1.0f, 0.95f, 0.5f, 1.0f};
-            else if (selectedEffectPreset_ == 9) flashColor_ = {0.35f, 0.0f, 0.55f, 1.0f};
-            else flashColor_ = {1.0f, 1.0f, 1.0f, 1.0f};
-        } else {
-            flashAlpha_ = 0.0f;
-        }
+        // ApplyPreset() / 外部ファイル(effect_presets.txt) で設定された flashColor_ をそのまま使用
+        flashAlpha_ = useImpactFlash_ ? (isMelee ? 0.80f : 0.55f) : 0.0f;
     }
 }
 
@@ -11064,6 +11204,88 @@ Vector3 GamePlayScene::CalculateRailRight(const Vector3& dir) {
 
 Vector3 GamePlayScene::CalculateRailUp(const Vector3& dir, const Vector3& right) {
     return Cross(dir, right);
+}
+
+void GamePlayScene::RecycleStraightStageObjects(float refCamZ) {
+    const float recycleBackZ = refCamZ - kStraightLoopRecycleBehindDist;
+    const float recycleFrontZ = recycleBackZ + kStraightLoopLength;
+
+    // 1. 床タイルのシームレス循環 (300m十字路周期の倍数 kStraightLoopLength = 4200m で隙間0m接続)
+    for (int i = 0; i < numLoadedFloors_; ++i) {
+        if (!floorIsStraightLoopTarget_[i]) continue;
+        float z = floorPositions_[i].z;
+        bool moved = false;
+        while (z < recycleBackZ) {
+            z += kStraightLoopLength;
+            moved = true;
+        }
+        while (z >= recycleFrontZ && (z - kStraightLoopLength) >= kStraightLoopStartZ) {
+            z -= kStraightLoopLength;
+            moved = true;
+        }
+        if (moved) {
+            floorPositions_[i].z = z;
+            if (floorWorldMatricesInitialized_ && i < static_cast<int>(floorWorldMatrices_.size())) {
+                floorWorldMatrices_[i].m[3][2] = z;
+                if (floorTransformData_[i]) {
+                    floorTransformData_[i]->World = floorWorldMatrices_[i];
+                }
+            }
+        }
+    }
+
+    // 2. ビルのシームレス循環（破壊済みビルも新品状態で前方に復元）
+    for (size_t i = 0; i < buildings_.size(); ++i) {
+        Building& b = buildings_[i];
+        if (!b.isStraightLoopTarget) continue;
+        float z = b.originalZ;
+        bool moved = false;
+        while (z < recycleBackZ) {
+            z += kStraightLoopLength;
+            moved = true;
+        }
+        while (z >= recycleFrontZ && (z - kStraightLoopLength) >= kStraightLoopStartZ) {
+            z -= kStraightLoopLength;
+            moved = true;
+        }
+        if (moved) {
+            b.originalZ = z;
+            b.position = { b.originalX, b.originalY, b.originalZ };
+            b.rotate = b.originalRotate;
+            b.floors = b.originalFloors;
+            b.isDestroyed = false;
+            b.destroyTimer = 0.0f;
+            b.velocity = { 0.0f, 0.0f, 0.0f };
+            b.rotationSpeed = { 0.0f, 0.0f, 0.0f };
+            b.isWorldMatrixCached = false;
+        }
+    }
+
+    // 3. 街灯のシームレス循環（吹き飛んだ街灯も新品状態で前方に復元＆ポイントライト位置更新）
+    for (size_t i = 0; i < streetLamps_.size(); ++i) {
+        StreetLampInstance& lamp = streetLamps_[i];
+        if (!lamp.isStraightLoopTarget) continue;
+        float z = lamp.originalPos.z;
+        bool moved = false;
+        while (z < recycleBackZ) {
+            z += kStraightLoopLength;
+            moved = true;
+        }
+        while (z >= recycleFrontZ && (z - kStraightLoopLength) >= kStraightLoopStartZ) {
+            z -= kStraightLoopLength;
+            moved = true;
+        }
+        if (moved) {
+            lamp.originalPos.z = z;
+            lamp.position = lamp.originalPos;
+            lamp.lightPos = { lamp.originalPos.x, kFloorY + 12.5f, lamp.originalPos.z };
+            lamp.rotation = { 0.0f, 0.0f, 0.0f };
+            lamp.velocity = { 0.0f, 0.0f, 0.0f };
+            lamp.angVel = { 0.0f, 0.0f, 0.0f };
+            lamp.isBlown = false;
+            lamp.isGone = false;
+        }
+    }
 }
 
 Vector3 GamePlayScene::GetBossPosition(float bodyBounce, float dropOffset, float yAttackOffset) {

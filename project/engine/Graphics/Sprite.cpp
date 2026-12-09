@@ -68,7 +68,7 @@ void Sprite::Initialize(const std::string& textureName, Vector2 position) {
     wvpData_->color = { 1.0f, 1.0f, 1.0f, 1.0f };
 
     // 初期トランスフォーム
-    transform = { {1.0f, 1.0f, 1.0f}, {0.0f, 0.0f, 0.0f}, {position.x, position.y, 0.0f} };
+    transform_ = { {1.0f, 1.0f, 1.0f}, {0.0f, 0.0f, 0.0f}, {position.x, position.y, 0.0f} };
 
     // 初期状態として全体を表示
     SetTextureRect(0.0f, 0.0f, (float)metadata_.width, (float)metadata_.height);
@@ -93,7 +93,7 @@ void Sprite::SetTextureRect(float left, float top, float width, float height) {
 
 void Sprite::Draw(ID3D12GraphicsCommandList* commandList, const Matrix4x4& viewProjection) {
     // ワールド行列計算
-    Matrix4x4 worldMatrix = MakeAffineMatrix(transform.scale, transform.rotate, transform.translate);
+    Matrix4x4 worldMatrix = MakeAffineMatrix(transform_.scale, transform_.rotate, transform_.translate);
     wvpData_->World = worldMatrix;
     wvpData_->WVP = Multiply(worldMatrix, viewProjection);
 
@@ -112,7 +112,7 @@ void Sprite::Draw(ID3D12GraphicsCommandList* commandList, const Matrix4x4& viewP
 }
 
 void Sprite::DrawCustomSrv(ID3D12GraphicsCommandList* commandList, const Matrix4x4& viewProjection, D3D12_GPU_DESCRIPTOR_HANDLE customSrvHandle, UINT vertexCount, UINT startVertexLocation) {
-    Matrix4x4 worldMatrix = MakeAffineMatrix(transform.scale, transform.rotate, transform.translate);
+    Matrix4x4 worldMatrix = MakeAffineMatrix(transform_.scale, transform_.rotate, transform_.translate);
     wvpData_->World = worldMatrix;
     wvpData_->WVP = Multiply(worldMatrix, viewProjection);
 
@@ -142,9 +142,9 @@ void Sprite::DrawCentered(ID3D12GraphicsCommandList* commandList, const Matrix4x
     const float sy = -height; // 正射影(+Y上)での上下反転補正
     const float cosR = std::cos(rotZ);
     const float sinR = std::sin(rotZ);
-    transform.scale = { sx, sy, 1.0f };
-    transform.rotate = { 0.0f, 0.0f, rotZ };
-    transform.translate = {
+    transform_.scale = { sx, sy, 1.0f };
+    transform_.rotate = { 0.0f, 0.0f, rotZ };
+    transform_.translate = {
         cx - (0.5f * sx * cosR + 0.5f * sy * sinR),
         cy - (-0.5f * sx * sinR + 0.5f * sy * cosR),
         0.0f

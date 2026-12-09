@@ -11,10 +11,14 @@
 
 namespace myEngine {
 
+std::unique_ptr<ImGuiManager> ImGuiManager::sInstance_ = nullptr;
+
 ImGuiManager* ImGuiManager::GetInstance()
 {
-	static ImGuiManager instance;
-	return &instance;
+	if (!sInstance_) {
+		sInstance_ = std::make_unique<ImGuiManager>(ConstructorKey());
+	}
+	return sInstance_.get();
 }
 
 /// <summary>

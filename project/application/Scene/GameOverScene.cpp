@@ -6,8 +6,15 @@
 #include "MathUtil.h"
 #include "DirectXCommon.h"
 #include <algorithm>
+#include <numbers>
 
 using namespace myEngine;
+
+namespace {
+constexpr float kPi = std::numbers::pi_v<float>;
+constexpr float kDegToRad = kPi / 180.0f;
+constexpr float kFixedDeltaTime = 1.0f / 60.0f;
+}
 
 void GameOverScene::Initialize() {
     // 前のシーンのリソースを即座に解放
@@ -46,10 +53,10 @@ void GameOverScene::Initialize() {
     // プレイヤー・床モデルの読み込み
     playerModel_ = Model::LoadGLTF("Resources/Player2/Player.obj", device);
     if (playerModel_) {
-        playerModel_->transform.scale = { 6.0f, 6.0f, 6.0f };
+        playerModel_->GetTransform().scale = { 6.0f, 6.0f, 6.0f };
         // 逆さま（ひっくり返って）地面に墜落している演出
-        playerModel_->transform.rotate = { 0.2f, 0.5f, 3.14159265f + 0.3f };
-        playerModel_->transform.translate = { 0.0f, -3.8f, 28.0f }; // 少し上に上げて床とのめり込みを防止 (Z=28)
+        playerModel_->GetTransform().rotate = { 0.2f, 0.5f, kPi + 0.3f };
+        playerModel_->GetTransform().translate = { 0.0f, -3.8f, 28.0f }; // 少し上に上げて床とのめり込みを防止 (Z=28)
         playerModel_->SetEnvironmentCoefficient(0.0f); // 環境反射を無効にしてライトの影を際立たせる
     }
 
@@ -67,8 +74,8 @@ void GameOverScene::Initialize() {
     };
     floorModel_ = std::make_unique<Model>();
     floorModel_->Initialize(floorModelData, device);
-    floorModel_->transform.scale = { 1.0f, 1.0f, 1.0f };
-    floorModel_->transform.translate = { 0.0f, -5.0f, 28.0f }; // プレイヤーの足元 (Z=28)
+    floorModel_->GetTransform().scale = { 1.0f, 1.0f, 1.0f };
+    floorModel_->GetTransform().translate = { 0.0f, -5.0f, 28.0f }; // プレイヤーの足元 (Z=28)
     floorModel_->SetEnvironmentCoefficient(0.0f);
 
     // 定数バッファの作成（共通ラムダで生成・初期化を共通化）
@@ -94,7 +101,7 @@ void GameOverScene::Initialize() {
     directionalLightData_->spotLightPos = { 0.0f, 6.0f, 28.0f }; // プレイヤーの上部 (Z=28)
     directionalLightData_->spotLightRange = 25.0f;
     directionalLightData_->spotLightDir = { 0.0f, -1.0f, 0.0f }; // 真下に向けて照射
-    directionalLightData_->spotLightCosAngle = std::cos(15.0f * 3.14159265f / 180.0f); // コーン角度を15度に狭め、円形を明瞭にする
+    directionalLightData_->spotLightCosAngle = std::cos(15.0f * kDegToRad); // コーン角度を15度に狭め、円形を明瞭にする
     directionalLightData_->spotLightColor = { 1.0f, 1.0f, 1.0f };
     directionalLightData_->spotLightIntensity = 8.0f; // 強度を上げてスポットライトを強調
     directionalLightData_->enableNightEmissive = 0;
@@ -125,8 +132,8 @@ void GameOverScene::Initialize() {
     // 白フラッシュ用スプライトの初期化
     whiteFlashSprite_ = Sprite::Create("white1x1.png", { 0.0f, 0.0f });
     if (whiteFlashSprite_) {
-        whiteFlashSprite_->transform.scale = { (float)WinApp::kClientWidth, (float)WinApp::kClientHeight, 1.0f };
-        whiteFlashSprite_->transform.translate = { -(float)WinApp::kClientWidth / 2.0f, -(float)WinApp::kClientHeight / 2.0f, 0.0f };
+        whiteFlashSprite_->GetTransform().scale = { (float)WinApp::kClientWidth, (float)WinApp::kClientHeight, 1.0f };
+        whiteFlashSprite_->GetTransform().translate = { -(float)WinApp::kClientWidth / 2.0f, -(float)WinApp::kClientHeight / 2.0f, 0.0f };
         whiteFlashSprite_->SetColor({ 1.0f, 1.0f, 1.0f, 0.0f }); // 初期値は完全に透明
     }
 }
@@ -135,7 +142,7 @@ void GameOverScene::Finalize() {
 }
 
 void GameOverScene::Update() {
-    float kDeltaTime = 1.0f / 60.0f;
+    const float kDeltaTime = kFixedDeltaTime;
     DirectXCommon* dxCommon = DirectXCommon::GetInstance();
 
     animTimer_ += kDeltaTime;
@@ -160,7 +167,7 @@ void GameOverScene::Update() {
         // ライトパラメータを初期状態に維持
         directionalLightData_->spotLightPos = { 0.0f, 6.0f, 28.0f };
         directionalLightData_->spotLightDir = { 0.0f, -1.0f, 0.0f };
-        directionalLightData_->spotLightCosAngle = std::cos(15.0f * 3.14159265f / 180.0f);
+        directionalLightData_->spotLightCosAngle = std::cos(15.0f * kDegToRad);
         directionalLightData_->spotLightIntensity = 8.0f;
         directionalLightData_->intensity = 0.05f;
         dxCommon->SetClearColor(0.0f, 0.0f, 0.0f, 1.0f);
@@ -187,7 +194,7 @@ void GameOverScene::Update() {
             // スポットライトが徐々にライトを狭めて消してタイトル画面に行く演出
             // コーン角度を 15度 -> 0度へ
             float angle = 15.0f * (1.0f - t);
-            directionalLightData_->spotLightCosAngle = std::cos(angle * 3.14159265f / 180.0f);
+            directionalLightData_->spotLightCosAngle = std::cos(angle * kDegToRad);
             // スポットライト強度を 8.0f -> 0.0fへ
             directionalLightData_->spotLightIntensity = 8.0f * (1.0f - t);
             // 極小の平行光源の強度も0へ
@@ -231,7 +238,7 @@ void GameOverScene::Update() {
 
                 // コーン角度を広げる 15度 -> 180度
                 float angle = 15.0f + 165.0f * t2;
-                directionalLightData_->spotLightCosAngle = std::cos(angle * 3.14159265f / 180.0f);
+                directionalLightData_->spotLightCosAngle = std::cos(angle * kDegToRad);
 
                 // 強度を急増させる 8.0f -> 300.0f
                 directionalLightData_->spotLightIntensity = 8.0f + 292.0f * t2;
@@ -248,7 +255,7 @@ void GameOverScene::Update() {
                 // パラメータを最大状態に維持
                 directionalLightData_->spotLightPos = { 0.0f, 0.0f, -30.0f };
                 directionalLightData_->spotLightDir = { 0.0f, 0.0f, -1.0f };
-                directionalLightData_->spotLightCosAngle = std::cos(180.0f * 3.14159265f / 180.0f);
+                directionalLightData_->spotLightCosAngle = std::cos(180.0f * kDegToRad);
                 directionalLightData_->spotLightIntensity = 300.0f;
 
                 // フェード板の不透明度を徐々に上げて画面全体を真っ白にする
@@ -268,7 +275,7 @@ void GameOverScene::Update() {
     const Matrix4x4 viewProjMatrix = Multiply(camera_->GetViewMatrix(), camera_->GetProjectionMatrix());
     auto updateModelTransform = [&](Model* model, TransformationMatrix* mappedData) {
         if (model && mappedData) {
-            Matrix4x4 world = MakeAffineMatrix(model->transform.scale, model->transform.rotate, model->transform.translate);
+            Matrix4x4 world = MakeAffineMatrix(model->GetTransform().scale, model->GetTransform().rotate, model->GetTransform().translate);
             mappedData->World = world;
             mappedData->WVP = Multiply(world, viewProjMatrix);
         }
@@ -283,8 +290,8 @@ void GameOverScene::Update() {
 
     // テレビ砂嵐明けタイマー＆ノイズパラメータ更新 (1.0 → 0.0 へ徐々に明ける)
     if (staticClearTimer_ < kStaticClearDuration) {
-        staticClearTimer_ += 1.0f / 60.0f;
-        staticNoiseTime_ += (1.0f / 60.0f) * 2.5f;
+        staticClearTimer_ += kFixedDeltaTime;
+        staticNoiseTime_ += kFixedDeltaTime * 2.5f;
         float t = std::clamp(staticClearTimer_ / kStaticClearDuration, 0.0f, 1.0f);
         float strength = (1.0f - t) * (1.0f - t); // 最初は濃い砂嵐から徐々にクリアに晴れる
         if (randomParamData_) {
@@ -373,7 +380,7 @@ void GameOverScene::Draw() {
             constexpr float kSelectedScale = 1.08f;
             constexpr float kUnselectedScale = 0.92f;
             constexpr float kDiamondSize = 16.0f;
-            constexpr float kDiamondRot = 3.14159265f * 0.25f;
+            constexpr float kDiamondRot = kPi * 0.25f;
 
             /// <summary>
             /// ゲームオーバー選択ボタン1項目分の配置・描画設定構造体。

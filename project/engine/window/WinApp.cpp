@@ -1,17 +1,24 @@
 #include "WinApp.h"
+#ifdef USE_IMGUI
+#include "externals/imgui/imgui.h"
 #include "externals/imgui/imgui_impl_win32.h"
+
+// ImGuiのウィンドウプロシージャハンドラの前方宣言
+extern IMGUI_IMPL_API LRESULT ImGui_ImplWin32_WndProcHandler(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lParam);
+#endif
 
 // ★追加: timeBeginPeriodを使用するために必要
 #pragma comment(lib, "winmm.lib")
 
-// ImGuiのウィンドウプロシージャハンドラの前方宣言
-extern IMGUI_IMPL_API LRESULT ImGui_ImplWin32_WndProcHandler(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lParam);
-
 namespace myEngine {
 
+std::unique_ptr<WinApp> WinApp::sInstance_ = nullptr;
+
 WinApp* WinApp::GetInstance() {
-    static WinApp instance;
-    return &instance;
+    if (!sInstance_) {
+        sInstance_ = std::make_unique<WinApp>(ConstructorKey());
+    }
+    return sInstance_.get();
 }
 
 void WinApp::Initialize(const wchar_t* title) {
@@ -25,6 +32,7 @@ void WinApp::Initialize(const wchar_t* title) {
     wc_.lpszClassName = L"CG2WindowClass";
     wc_.hInstance = GetModuleHandle(nullptr);
     wc_.hCursor = LoadCursor(nullptr, IDC_ARROW);
+    wc_.hbrBackground = CreateSolidBrush(RGB(4, 10, 26)); // 起動直後の白画面ちらつき防止
 
     // ウィンドウクラスの登録
     RegisterClassW(&wc_);
@@ -70,16 +78,26 @@ void WinApp::Initialize(const wchar_t* title) {
         );
     }
 
-    // ウィンドウを表示
+    // ウィンドウを表示して初回メッセージを処理
     ShowWindow(hwnd_, SW_SHOW);
+    UpdateWindow(hwnd_);
+    ProcessMessage();
 }
 
 void WinApp::Finalize() {
     // ウィンドウを閉じる
-    CloseWindow(hwnd_);
+    if (hwnd_) {
+        DestroyWindow(hwnd_);
+        hwnd_ = nullptr;
+    }
 
-    // ★追加: ウィンドウクラスの登録解除（行儀の良い終了処理）
+    // ウィンドウクラスの登録解除
     UnregisterClassW(wc_.lpszClassName, wc_.hInstance);
+
+    if (wc_.hbrBackground) {
+        DeleteObject(wc_.hbrBackground);
+        wc_.hbrBackground = nullptr;
+    }
 
     // ★追加: システムタイマーの分解能を戻す
     timeEndPeriod(1);
@@ -87,15 +105,14 @@ void WinApp::Finalize() {
 
 bool WinApp::ProcessMessage() {
     MSG msg{};
-    // メッセージキューからメッセージを取得
-    if (PeekMessageW(&msg, nullptr, 0, 0, PM_REMOVE)) {
+    // メッセージキューに溜まっているメッセージをすべて処理し、「応答なし」を防ぐ
+    while (PeekMessageW(&msg, nullptr, 0, 0, PM_REMOVE)) {
+        if (msg.message == WM_QUIT) {
+            endRequest_ = true;
+            break;
+        }
         TranslateMessage(&msg);
         DispatchMessageW(&msg);
-    }
-
-    // 終了メッセージが来たらフラグを立てる
-    if (msg.message == WM_QUIT) {
-        endRequest_ = true;
     }
 
     return endRequest_;
@@ -116,10 +133,12 @@ LRESULT CALLBACK WinApp::WindowProc(HWND hwnd, UINT msg, WPARAM wparam, LPARAM l
         return 0;
     }
 
-    // ImGuiにメッセージを渡す（ここが最重要：これがないとImGuiが操作できない）
-    if (ImGui_ImplWin32_WndProcHandler(hwnd, msg, wparam, lparam)) {
+#ifdef USE_IMGUI
+    // ImGuiにメッセージを渡す（コンテキスト初期化済みの場合のみ）
+    if (ImGui::GetCurrentContext() != nullptr && ImGui_ImplWin32_WndProcHandler(hwnd, msg, wparam, lparam)) {
         return true;
     }
+#endif
 
     // 通常のメッセージ処理
     switch (msg) {

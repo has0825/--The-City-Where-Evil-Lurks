@@ -5,6 +5,7 @@
 #include <string>
 #include <fstream>
 #include <map>
+#include <memory>
 
 namespace myEngine {
 
@@ -26,6 +27,16 @@ enum BlendMode {
 /// </summary>
 class GraphicsPipeline {
 public:
+    /// <summary>make_uniqueからコンストラクタを安全に呼び出すためのパスキー。</summary>
+    class ConstructorKey {
+    private:
+        ConstructorKey() = default;
+        friend class GraphicsPipeline;
+    };
+
+    /// <summary>Passkey Idiom 用の公開コンストラクタ（クラス内部からのみ生成可能）。</summary>
+    explicit GraphicsPipeline(ConstructorKey) {}
+
     /// <summary>
     /// シングルトンインスタンスを取得します。
     /// </summary>
@@ -99,10 +110,12 @@ public:
 
 
 private:
-    GraphicsPipeline() = default;
+    friend struct std::default_delete<GraphicsPipeline>;
     ~GraphicsPipeline() = default;
     GraphicsPipeline(const GraphicsPipeline&) = delete;
     GraphicsPipeline& operator=(const GraphicsPipeline&) = delete;
+
+    static std::unique_ptr<GraphicsPipeline> sInstance_;
 
     /// <summary>
     /// 指定された HLSL ファイルを DXC でコンパイルしてシェーダーバイナリを返します。
@@ -173,6 +186,7 @@ private:
 
 
     std::ofstream logStream_;
+    bool isInitialized_ = false;
 };
 
 } // namespace myEngine

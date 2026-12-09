@@ -1,4 +1,4 @@
-#pragma once
+﻿#pragma once
 #include "BaseScene.h"
 #include "DirectXCommon.h"
 #include "Input.h"
@@ -197,6 +197,11 @@ private:
     /// 現在のゲームバランス・ボス調整パラメータを外部ファイルへ保存します。
     /// </summary>
     void SaveGameParamsToFile(const std::string& filePath = "Resources/game_params.txt") const;
+
+    /// <summary>
+    /// 最終直線区間の床・ビル・街灯をカメラ進行に合わせて前方へシームレスに循環配置します。
+    /// </summary>
+    void RecycleStraightStageObjects(float refCamZ);
 
     std::array<EffectPresetData, kEffectPresetCount> effectPresets_{};
 
@@ -509,10 +514,13 @@ private:
         float destroyTimer = 0.0f;         // 破壊経過タイマー
         float originalX = 0.0f;            // 初期X位置の記憶
         float originalY = -20.0f;          // 初期Y位置(底面)の記憶
+        float originalZ = 0.0f;            // 初期Z位置の記憶（直線区間ループ復元用）
+        myEngine::Vector3 originalRotate = { 0.0f, 0.0f, 0.0f }; // 初期回転の記憶（破壊後の復元用）
         int originalFloors = 0;            // 初期階数の記憶
         int cbIndexStart = -1;             // 割り振られたCBバッファの開始インデックス
         int cbCount = 0;                   // 使用するCBバッファ数 (近距離はfloors個、遠距離/ダミーは1個)
         bool isNearCourseColumn = false;   // コース中央および隣接列(±45m, ±85m)のビルフラグ(詳細描画対象)
+        bool isStraightLoopTarget = false; // 最終直線区間の無限循環対象フラグ
         float railProgress = -1.0f;        // レール上の累積進行度（オブジェクトプール管理用）
         std::vector<myEngine::Matrix4x4> cachedDetailWorldMatrices;
         myEngine::Matrix4x4 cachedIntegratedWorldMatrix = myEngine::MakeIdentity4x4();
@@ -539,6 +547,7 @@ private:
     myEngine::Vector3 floorRotations_[kNumFloors];
     int floorLanes_[kNumFloors];
     int floorIsJuziro_[kNumFloors] = { 0 };
+    bool floorIsStraightLoopTarget_[kNumFloors] = { false };
     float floorProgresses_[kNumFloors];
     Microsoft::WRL::ComPtr<ID3D12Resource> floorTransformBufferResource_;
     Microsoft::WRL::ComPtr<ID3D12Resource> floorTransformResources_[kNumFloors];
@@ -557,12 +566,14 @@ private:
     /// </summary>
     struct StreetLampInstance {
         myEngine::Vector3 position;
+        myEngine::Vector3 originalPos = { 0.0f, 0.0f, 0.0f };
         myEngine::Vector3 lightPos;
         myEngine::Vector3 velocity = { 0.0f, 0.0f, 0.0f };
         myEngine::Vector3 rotation = { 0.0f, 0.0f, 0.0f };
         myEngine::Vector3 angVel   = { 0.0f, 0.0f, 0.0f };
         bool isBlown = false;
         bool isGone  = false;
+        bool isStraightLoopTarget = false;
     };
     std::unique_ptr<myEngine::Model> streetLampModel_;
     std::unique_ptr<myEngine::Model> streetLampLodModel_;
@@ -586,6 +597,11 @@ private:
     static constexpr float kBuildingDetailDist   = 250.0f;   // 各階個別に詳細描画する近距離閾値（これより遠いビルは1棟1ドローコール化）
     static constexpr float kFloorCullBackDist    = 120.0f;   // 床タイルカメラ後方カリング距離
     static constexpr float kFloorCullFarDist     = 2200.0f;  // 床タイルカメラ前方カリング距離
+
+    // 最終直線区間のシームレス無限接続用定数（300m十字路周期 × 14 = 4200m で隙間・重なり0mで接続）
+    static constexpr float kStraightLoopStartZ = 2150.0f;           // 循環対象とする直線区間の開始Z座標（z=2100十字路の直後）
+    static constexpr float kStraightLoopLength = 4200.0f;           // 循環周期（z=2200..6300の42列 = 4200m）
+    static constexpr float kStraightLoopRecycleBehindDist = 450.0f; // カメラ後方この距離を通過したら前方へシームレスに再配置
 
     // roadScale の回転後の意味: X → Z方向（奥行き）, Y → X方向（幅）
     // plane.objは -1～+1 = 2ユニット幅なので、実ワールド長 = Xスケール × 2
@@ -821,8 +837,8 @@ private:
     // HP・衝突判定関連のメンバ変数
     float playerHP_ = 100.0f;
     float playerMaxHP_ = 100.0f;
-    float bossHP_ = 500.0f;
-    float bossMaxHP_ = 500.0f;
+    float bossHP_ = 1000.0f;
+    float bossMaxHP_ = 1000.0f;
     float bossCollisionRadius_ = 18.0f;
 
     // HPバー（スプライト）描画用
@@ -833,7 +849,7 @@ private:
 
     // HPVisual（HPバーの滑らかな減少アニメーション用）
     float playerHPVisual_ = 100.0f;
-    float bossHPVisual_ = 500.0f;
+    float bossHPVisual_ = 1000.0f;
 
     // ボス行動AI
     enum class BossActionState {
@@ -1225,6 +1241,16 @@ private:
     std::unique_ptr<myEngine::Sprite> lockOnReadyLabelSprite_;
     std::unique_ptr<myEngine::Sprite> lockOnCtDigitSprites_[2];
     std::unique_ptr<myEngine::Sprite> aimReticle2DSprite_; // ボスや敵に隠れない最前面2D照準レティクル
+    std::unique_ptr<myEngine::Sprite> aimReticleRingSprite_;   // 重なり強調リング
+    std::unique_ptr<myEngine::Sprite> aimReticleShadowSprite_; // (未使用)
+    std::unique_ptr<myEngine::Sprite> aimReticleOutlineSprites_[8]; // 黒縁用(同一スプライトは重ね描きで色が共有されるため別個に用意)
+    std::unique_ptr<myEngine::Sprite> aimReticleBoldSprites_[4];    // 緑線を太らせる用
+    bool  aimLockTargetValid_ = false;    // 重なっている対象の画面位置が有効か
+    myEngine::Vector2 aimLockTargetPos_ = { 0.0f, 0.0f }; // 対象の中心(スプライト座標系)
+    float aimLockTargetSize_ = 100.0f;    // 囲み枠の直径(px)
+    bool  aimReticleWasOnEnemy_ = false;  // 前フレームで敵に重なっていたか
+    float aimReticleHitPop_ = 0.0f;       // 重なった瞬間 1.0 → 0.0 へ減衰(拡大演出)
+    float aimReticleAnimTime_ = 0.0f;     // 重なり中のリング脈動用
 
     // ── プレイヤー死亡演出＆テレビ砂嵐トランジション用（通常戦・ボス戦共通） ──
     bool isPlayerDeathSequence_ = false;

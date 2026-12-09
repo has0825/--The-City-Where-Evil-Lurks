@@ -100,6 +100,7 @@ public:
     static std::unique_ptr<Model> CreateDynamicRibbonModel(ID3D12Device* device, uint32_t maxStrands, uint32_t nodesPerStrand);
     static std::unique_ptr<Model> CreateBoxModel(ID3D12Device* device);
     static std::unique_ptr<Model> LoadGLTF(const std::string& filename, ID3D12Device* device);
+    static void ClearCache();
 
     /// <summary>
     /// コンストラクタ／デストラクタ。
@@ -184,9 +185,20 @@ public:
     UINT GetIndexCount() const { return commonData_ ? (UINT)commonData_->indices.size() : (UINT)indices_.size(); }
     ID3D12Resource* GetMaterialResource() const { return materialResource_.Get(); }
 
-    EulerTransform transform = { {1.0f, 1.0f, 1.0f}, {0.0f, 0.0f, 0.0f}, {0.0f, 0.0f, 0.0f} };
-    float environmentCoefficient = 0.0f;
-    Node rootNode;
+    /// <summary>
+    /// トランスフォーム・ボーンマップ・スキニングパレットデータへのアクセサです。
+    /// </summary>
+    EulerTransform& GetTransform() { return transform_; }
+    const EulerTransform& GetTransform() const { return transform_; }
+    void SetTransform(const EulerTransform& transform) { transform_ = transform; }
+    void SetBones(const std::map<std::string, Bone>& bones) { bones_ = bones; }
+    const std::map<std::string, Bone>& GetBones() const { return bones_; }
+    SkinningPalette* GetSkinningData() const { return skinningData_; }
+
+private:
+    EulerTransform transform_ = { {1.0f, 1.0f, 1.0f}, {0.0f, 0.0f, 0.0f}, {0.0f, 0.0f, 0.0f} };
+    float environmentCoefficient_ = 0.0f;
+    Node rootNode_;
 
     // スキニング関連
     std::map<std::string, Bone> bones_;
@@ -195,7 +207,6 @@ public:
     Microsoft::WRL::ComPtr<ID3D12Resource> skinningResource_;
     SkinningPalette* skinningData_ = nullptr;
 
-private:
     ModelCommonData* commonData_ = nullptr;
     std::vector<VertexData> vertices_;
     std::vector<uint32_t> indices_;

@@ -4,9 +4,13 @@
 
 namespace myEngine {
 
+std::unique_ptr<SceneManager> SceneManager::sInstance_ = nullptr;
+
 SceneManager* SceneManager::GetInstance() {
-    static SceneManager instance;
-    return &instance;
+    if (!sInstance_) {
+        sInstance_ = std::make_unique<SceneManager>(ConstructorKey());
+    }
+    return sInstance_.get();
 }
 
 SceneManager::~SceneManager() {

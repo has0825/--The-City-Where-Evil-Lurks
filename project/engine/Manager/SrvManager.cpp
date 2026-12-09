@@ -5,9 +5,13 @@ namespace myEngine {
 
 const uint32_t SrvManager::kMaxSRVCount = 65536;
 
+std::unique_ptr<SrvManager> SrvManager::sInstance_ = nullptr;
+
 SrvManager* SrvManager::GetInstance() {
-    static SrvManager instance;
-    return &instance;
+    if (!sInstance_) {
+        sInstance_ = std::make_unique<SrvManager>(ConstructorKey());
+    }
+    return sInstance_.get();
 }
 
 void SrvManager::Finalize() {

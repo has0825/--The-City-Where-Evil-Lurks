@@ -1,5 +1,6 @@
 #include "D3D12Util.h"
 #include "DirectXCommon.h" // 追加
+#include "WinApp.h"
 #include <cassert>
 
 namespace myEngine {
@@ -172,7 +173,9 @@ Microsoft::WRL::ComPtr<ID3D12Resource> UploadTextureData(ID3D12Resource* texture
     commandQueue->Signal(fence.Get(), 1);
     if (fence->GetCompletedValue() < 1) {
         fence->SetEventOnCompletion(1, fenceEvent);
-        WaitForSingleObject(fenceEvent, INFINITE);
+        while (WaitForSingleObject(fenceEvent, 50) == WAIT_TIMEOUT) {
+            WinApp::GetInstance()->ProcessMessage();
+        }
     }
     CloseHandle(fenceEvent);
 
@@ -182,13 +185,16 @@ Microsoft::WRL::ComPtr<ID3D12Resource> UploadTextureData(ID3D12Resource* texture
 
 DirectX::ScratchImage LoadTexture(const std::string& filePath)
 {
+    WinApp::GetInstance()->ProcessMessage();
     DirectX::ScratchImage image{};
     std::wstring filePathW = ConvertString(filePath);
     HRESULT hr = DirectX::LoadFromWICFile(filePathW.c_str(), DirectX::WIC_FLAGS_FORCE_SRGB, nullptr, image);
     assert(SUCCEEDED(hr));
+    WinApp::GetInstance()->ProcessMessage();
     DirectX::ScratchImage mipImages{};
     hr = DirectX::GenerateMipMaps(image.GetImages(), image.GetImageCount(), image.GetMetadata(), DirectX::TEX_FILTER_SRGB, 0, mipImages);
     assert(SUCCEEDED(hr));
+    WinApp::GetInstance()->ProcessMessage();
     return mipImages;
 }
 

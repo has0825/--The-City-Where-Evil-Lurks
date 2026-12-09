@@ -37,6 +37,16 @@ public:
         kCompleted               // 6. 完全に画面外へ出たら完了（直後にPHASE 1開始）
     };
 
+    /// <summary>make_uniqueからコンストラクタを安全に呼び出すためのパスキー。</summary>
+    class ConstructorKey {
+    private:
+        ConstructorKey() = default;
+        friend class LoadingScreen;
+    };
+
+    /// <summary>Passkey Idiom 用の公開コンストラクタ（クラス内部からのみ生成可能）。</summary>
+    explicit LoadingScreen(ConstructorKey) {}
+
     /// <summary>
     /// シングルトンインスタンスを取得します。
     /// </summary>
@@ -82,10 +92,12 @@ public:
     bool IsTransitionCompleted() const { return isTransitionCompleted_; }
 
 private:
-    LoadingScreen() = default;
+    friend struct std::default_delete<LoadingScreen>;
     ~LoadingScreen() = default;
     LoadingScreen(const LoadingScreen&) = delete;
     LoadingScreen& operator=(const LoadingScreen&) = delete;
+
+    static std::unique_ptr<LoadingScreen> sInstance_;
 
     /// <summary>
     /// ガラス破砕片メッシュを構築します。

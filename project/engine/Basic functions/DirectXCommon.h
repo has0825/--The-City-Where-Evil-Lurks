@@ -3,6 +3,7 @@
 #include <dxgi1_6.h>
 #include <wrl.h>
 #include <chrono>
+#include <memory>
 #include <thread>
 
 namespace myEngine {
@@ -15,6 +16,16 @@ class WinApp;
 /// </summary>
 class DirectXCommon {
 public:
+    /// <summary>make_uniqueからコンストラクタを安全に呼び出すためのパスキー。</summary>
+    class ConstructorKey {
+    private:
+        ConstructorKey() = default;
+        friend class DirectXCommon;
+    };
+
+    /// <summary>Passkey Idiom 用の公開コンストラクタ（クラス内部からのみ生成可能）。</summary>
+    explicit DirectXCommon(ConstructorKey) {}
+
     /// <summary>
     /// シングルトンインスタンスを取得します。
     /// </summary>
@@ -83,10 +94,12 @@ public:
     }
 
 private:
-    DirectXCommon() = default;
+    friend struct std::default_delete<DirectXCommon>;
     ~DirectXCommon() = default;
     DirectXCommon(const DirectXCommon&) = delete;
     const DirectXCommon& operator=(const DirectXCommon&) = delete;
+
+    static std::unique_ptr<DirectXCommon> sInstance_;
 
     /// <summary>
     /// デバイス・コマンドキュー・スワップチェーン・RTV・深度バッファ・フェンスを順に生成します。

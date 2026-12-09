@@ -1,6 +1,7 @@
 #pragma once
 #include <Windows.h>
 #include <cstdint>
+#include <memory>
 #include <string>
 
 namespace myEngine {
@@ -15,6 +16,16 @@ public:
     static const int32_t kClientHeight = 720;
 
 public:
+    /// <summary>make_uniqueからコンストラクタを安全に呼び出すためのパスキー。</summary>
+    class ConstructorKey {
+    private:
+        ConstructorKey() = default;
+        friend class WinApp;
+    };
+
+    /// <summary>Passkey Idiom 用の公開コンストラクタ（クラス内部からのみ生成可能）。</summary>
+    explicit WinApp(ConstructorKey) {}
+
     /// <summary>
     /// シングルトンインスタンスを取得します。
     /// </summary>
@@ -61,10 +72,12 @@ public:
     bool IsCursorVisible() const { return cursorVisible_; }
 
 private:
-    WinApp() = default;
+    friend struct std::default_delete<WinApp>;
     ~WinApp() = default;
     WinApp(const WinApp&) = delete;
     const WinApp& operator=(const WinApp&) = delete;
+
+    static std::unique_ptr<WinApp> sInstance_;
 
     /// <summary>
     /// ウィンドウプロシージャ。各種ウィンドウメッセージを処理します。

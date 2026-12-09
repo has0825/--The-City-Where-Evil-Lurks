@@ -4,6 +4,7 @@
 #include <dinput.h>
 #include <Xinput.h>
 #include <cstdint>
+#include <memory>
 #include "MathTypes.h"
 
 namespace myEngine {
@@ -17,6 +18,16 @@ class WinApp;
 /// </summary>
 class Input {
 public:
+    /// <summary>make_uniqueからコンストラクタを安全に呼び出すためのパスキー。</summary>
+    class ConstructorKey {
+    private:
+        ConstructorKey() = default;
+        friend class Input;
+    };
+
+    /// <summary>Passkey Idiom 用の公開コンストラクタ（クラス内部からのみ生成可能）。</summary>
+    explicit Input(ConstructorKey) {}
+
     /// <summary>シングルトンインスタンスを取得する。</summary>
     static Input* GetInstance();
 
@@ -84,11 +95,13 @@ public:
     bool IsLeftStickDownTriggered() const;
 
 private:
-    /// <summary>シングルトン用のコンストラクタ・デストラクタおよびコピー禁止定義。</summary>
-    Input() = default;
+    friend struct std::default_delete<Input>;
+    /// <summary>シングルトン用のデストラクタおよびコピー禁止定義。</summary>
     ~Input() = default;
     Input(const Input&) = delete;
     const Input& operator=(const Input&) = delete;
+
+    static std::unique_ptr<Input> sInstance_;
 
 private:
     // --- クラスに関連したデータ (メンバ変数) ---

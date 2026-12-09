@@ -11,12 +11,19 @@ namespace myEngine {
 void Log(std::ostream& os, const std::string& message);
 std::string ConvertString(const std::wstring& str);
 
+std::unique_ptr<GraphicsPipeline> GraphicsPipeline::sInstance_ = nullptr;
+
 GraphicsPipeline* GraphicsPipeline::GetInstance() {
-	static GraphicsPipeline instance;
-	return &instance;
+	if (!sInstance_) {
+		sInstance_ = std::make_unique<GraphicsPipeline>(ConstructorKey());
+	}
+	return sInstance_.get();
 }
 
 void GraphicsPipeline::Initialize(ID3D12Device* device) {
+	if (isInitialized_) {
+		return;
+	}
 	logStream_.open("ShaderCompile.log");
 
 	Microsoft::WRL::ComPtr<IDxcUtils> dxcUtils;
@@ -1291,6 +1298,8 @@ void GraphicsPipeline::Initialize(ID3D12Device* device) {
 
 	hr = device->CreateGraphicsPipelineState(&nightSkyPsoDesc, IID_PPV_ARGS(&nightSkyPipelineState_));
 	assert(SUCCEEDED(hr));
+
+	isInitialized_ = true;
 }
 
 
@@ -1329,6 +1338,8 @@ Microsoft::WRL::ComPtr<IDxcBlob> GraphicsPipeline::CompileShader(
 	Microsoft::WRL::ComPtr<IDxcResult> shaderResult = nullptr;
 	hr = dxcCompiler->Compile(&shaderSourceBuffer, arguments, _countof(arguments), includeHandler, IID_PPV_ARGS(&shaderResult));
 	assert(SUCCEEDED(hr));
+
+	WinApp::GetInstance()->ProcessMessage();
 
 	Microsoft::WRL::ComPtr<IDxcBlobUtf8> shaderError = nullptr;
 	shaderResult->GetOutput(DXC_OUT_ERRORS, IID_PPV_ARGS(&shaderError), nullptr);

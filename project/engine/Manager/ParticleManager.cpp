@@ -2293,14 +2293,14 @@ void ParticleManager::EmitEvilAura(
             };
 
             evilAuraParticles_[p].velocity = {
-                inheritVel.x + (dist01(randomEngine_) - 0.5f) * 3.5f,
-                inheritVel.y + 8.5f + dist01(randomEngine_) * 9.0f,
-                inheritVel.z + (dist01(randomEngine_) - 0.5f) * 3.5f
+                inheritVel.x + (dist01(randomEngine_) - 0.5f) * 2.2f,
+                inheritVel.y + 3.5f + dist01(randomEngine_) * 4.5f,
+                inheritVel.z + (dist01(randomEngine_) - 0.5f) * 2.2f
             };
 
-            // シェーダー側でFBM+ドメインワーピングする大きめの流体オーラ板（縦長で腕を包み込む）
-            float widthSc  = (9.5f + dist01(randomEngine_) * 4.5f) * scaleFactor;
-            float heightSc = widthSc * (1.35f + dist01(randomEngine_) * 0.45f);
+            // 腕の太さに合わせてピタッと纏わりつく流体オーラ板
+            float widthSc  = (5.4f + dist01(randomEngine_) * 2.4f) * scaleFactor;
+            float heightSc = widthSc * (1.30f + dist01(randomEngine_) * 0.40f);
             evilAuraParticles_[p].startScale = widthSc;
             evilAuraParticles_[p].endScale   = heightSc;
             evilAuraParticles_[p].scale = { widthSc, heightSc, 1.0f };
@@ -2308,11 +2308,11 @@ void ParticleManager::EmitEvilAura(
             evilAuraParticles_[p].rotate = {
                 0.0f,
                 distAngle(randomEngine_),                    // 個体シード位相
-                (dist01(randomEngine_) - 0.5f) * 0.24f       // わずかな傾き
+                (dist01(randomEngine_) - 0.5f) * 0.22f       // わずかな傾き
             };
             evilAuraParticles_[p].flickerFreq = 6.5f + dist01(randomEngine_) * 5.0f;
             evilAuraParticles_[p].color = { 0.0f, 0.0f, 1.0f, 0.0f };
-            evilAuraParticles_[p].lifeTime = 0.55f + dist01(randomEngine_) * 0.30f;
+            evilAuraParticles_[p].lifeTime = 0.30f + dist01(randomEngine_) * 0.18f;
             evilAuraParticles_[p].currentTime = 0.0f;
 
             // 半分の個体は左右反転して単調さを防ぐ

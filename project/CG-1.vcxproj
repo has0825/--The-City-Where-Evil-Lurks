@@ -30,10 +30,10 @@
     <ClCompile Include="engine\Pipeline state\GraphicsPipeline.cpp" />
     <ClCompile Include="engine\Framework\Framework.cpp" />
     <ClCompile Include="engine\Test\Fuga.cpp" />
-    <ClCompile Include="engine\Framework\Game.cpp" />
-    <ClCompile Include="engine\Scene\GamePlayScene.cpp" />
-    <ClCompile Include="engine\Scene\ClearScene.cpp" />
-    <ClCompile Include="engine\Scene\GameOverScene.cpp" />
+    <ClCompile Include="application\Framework\Game.cpp" />
+    <ClCompile Include="application\Scene\GamePlayScene.cpp" />
+    <ClCompile Include="application\Scene\ClearScene.cpp" />
+    <ClCompile Include="application\Scene\GameOverScene.cpp" />
     <ClCompile Include="engine\Manager\GpuParticleManager.cpp" />
     <ClCompile Include="engine\Graphics\PostProcess.cpp" />
     <ClCompile Include="engine\Test\Hoge.cpp" />
@@ -49,14 +49,14 @@
     <ClCompile Include="engine\window\WinApp.cpp" />
     <ClCompile Include="engine\Manager\ModelManager.cpp" />
     <ClCompile Include="engine\Manager\ParticleManager.cpp" />
-    <ClCompile Include="engine\Scene\SceneFactory.cpp" />
+    <ClCompile Include="application\Scene\SceneFactory.cpp" />
     <ClCompile Include="engine\Scene\SceneManager.cpp" />
     <ClCompile Include="engine\Graphics\Skybox.cpp" />
     <ClCompile Include="engine\Graphics\Sprite.cpp" />
     <ClCompile Include="engine\Manager\SrvManager.cpp" />
     <ClCompile Include="engine\Manager\TextureManager.cpp" />
-    <ClCompile Include="engine\Scene\TitleScene.cpp" />
-    <ClCompile Include="engine\Scene\LoadingScreen.cpp" />
+    <ClCompile Include="application\Scene\TitleScene.cpp" />
+    <ClCompile Include="application\Scene\LoadingScreen.cpp" />
   </ItemGroup>
   <ItemGroup>
     <FxCompile Include="Particle.PS.hlsl">
@@ -126,10 +126,10 @@
     <ClInclude Include="engine\window\WinApp.h" />
     <ClInclude Include="engine\Framework\Framework.h" />
     <ClInclude Include="engine\Test\Fuga.h" />
-    <ClInclude Include="engine\Framework\Game.h" />
-    <ClInclude Include="engine\Scene\GamePlayScene.h" />
-    <ClInclude Include="engine\Scene\ClearScene.h" />
-    <ClInclude Include="engine\Scene\GameOverScene.h" />
+    <ClInclude Include="application\Framework\Game.h" />
+    <ClInclude Include="application\Scene\GamePlayScene.h" />
+    <ClInclude Include="application\Scene\ClearScene.h" />
+    <ClInclude Include="application\Scene\GameOverScene.h" />
     <ClInclude Include="engine\Common\GpuParticle.h" />
     <ClInclude Include="engine\Graphics\PostProcess.h" />
     <ClInclude Include="engine\Test\Hoge.h" />
@@ -137,14 +137,14 @@
     <ClInclude Include="engine\Input\Input.h" />
     <ClInclude Include="engine\Manager\ModelManager.h" />
     <ClInclude Include="engine\Manager\ParticleManager.h" />
-    <ClInclude Include="engine\Scene\SceneFactory.h" />
+    <ClInclude Include="application\Scene\SceneFactory.h" />
     <ClInclude Include="engine\Scene\SceneManager.h" />
     <ClInclude Include="engine\Graphics\Skybox.h" />
     <ClInclude Include="engine\Graphics\Sprite.h" />
     <ClInclude Include="engine\Manager\SrvManager.h" />
     <ClInclude Include="engine\Manager\TextureManager.h" />
-    <ClInclude Include="engine\Scene\TitleScene.h" />
-    <ClInclude Include="engine\Scene\LoadingScreen.h" />
+    <ClInclude Include="application\Scene\TitleScene.h" />
+    <ClInclude Include="application\Scene\LoadingScreen.h" />
   </ItemGroup>
   <ItemGroup>
     <Text Include="externals\imgui\LICENSE.txt" />
@@ -246,7 +246,7 @@
       <MultiProcessorCompilation>true</MultiProcessorCompilation>
       <RuntimeLibrary>MultiThreadedDebug</RuntimeLibrary>
       <TreatWarningAsError>true</TreatWarningAsError>
-      <AdditionalIncludeDirectories>$(ProjectDir)externals\assimp\include;$(ProjectDir);$(ProjectDir)engine\D3D12Util;$(ProjectDir)engine\Math;$(ProjectDir)engine\Model;$(ProjectDir)engine\Pipeline state;$(ProjectDir)engine\window;$(ProjectDir)engine\Input;$(ProjectDir)engine\Basic functions;$(ProjectDir)engine\Scene;$(ProjectDir)engine\Manager;$(ProjectDir)engine\Audio;$(ProjectDir)engine\Graphics;$(ProjectDir)engine\Framework;$(ProjectDir)engine\Common;$(ProjectDir)engine\Test</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>$(ProjectDir)externals\assimp\include;$(ProjectDir);$(ProjectDir)engine\D3D12Util;$(ProjectDir)engine\Math;$(ProjectDir)engine\Model;$(ProjectDir)engine\Pipeline state;$(ProjectDir)engine\window;$(ProjectDir)engine\Input;$(ProjectDir)engine\Basic functions;$(ProjectDir)engine\Scene;$(ProjectDir)engine\Manager;$(ProjectDir)engine\Audio;$(ProjectDir)engine\Graphics;$(ProjectDir)application\Framework;$(ProjectDir)application\Scene;$(ProjectDir)engine\Framework;$(ProjectDir)engine\Common;$(ProjectDir)engine\Test</AdditionalIncludeDirectories>
     </ClCompile>
     <Link>
       <SubSystem>Windows</SubSystem>
@@ -276,7 +276,7 @@ xcopy /E /I /Y /D "$(ProjectDir)Resources" "$(TargetDir)Resources"</Command>
       <MultiProcessorCompilation>true</MultiProcessorCompilation>
       <RuntimeLibrary>MultiThreaded</RuntimeLibrary>
       <TreatWarningAsError>true</TreatWarningAsError>
-      <AdditionalIncludeDirectories>$(ProjectDir)externals\assimp\include;$(ProjectDir);$(ProjectDir)engine\D3D12Util;$(ProjectDir)engine\Math;$(ProjectDir)engine\Model;$(ProjectDir)engine\Pipeline state;$(ProjectDir)engine\window;$(ProjectDir)engine\Input;$(ProjectDir)engine\Basic functions;$(ProjectDir)engine\Scene;$(ProjectDir)engine\Manager;$(ProjectDir)engine\Audio;$(ProjectDir)engine\Graphics;$(ProjectDir)engine\Framework;$(ProjectDir)engine\Common;$(ProjectDir)engine\Test</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>$(ProjectDir)externals\assimp\include;$(ProjectDir);$(ProjectDir)engine\D3D12Util;$(ProjectDir)engine\Math;$(ProjectDir)engine\Model;$(ProjectDir)engine\Pipeline state;$(ProjectDir)engine\window;$(ProjectDir)engine\Input;$(ProjectDir)engine\Basic functions;$(ProjectDir)engine\Scene;$(ProjectDir)engine\Manager;$(ProjectDir)engine\Audio;$(ProjectDir)engine\Graphics;$(ProjectDir)application\Framework;$(ProjectDir)application\Scene;$(ProjectDir)engine\Framework;$(ProjectDir)engine\Common;$(ProjectDir)engine\Test</AdditionalIncludeDirectories>
     </ClCompile>
     <Link>
       <SubSystem>Windows</SubSystem>
@@ -309,7 +309,7 @@ xcopy /E /I /Y /D "$(ProjectDir)Resources" "$(TargetDir)Resources"</Command>
       <TreatWarningAsError>true</TreatWarningAsError>
       <Optimization>Disabled</Optimization>
       <WholeProgramOptimization>false</WholeProgramOptimization>
-      <AdditionalIncludeDirectories>$(ProjectDir)externals\assimp\include;$(ProjectDir);$(ProjectDir)engine\D3D12Util;$(ProjectDir)engine\Math;$(ProjectDir)engine\Model;$(ProjectDir)engine\Pipeline state;$(ProjectDir)engine\window;$(ProjectDir)engine\Input;$(ProjectDir)engine\Basic functions;$(ProjectDir)engine\Scene;$(ProjectDir)engine\Manager;$(ProjectDir)engine\Audio;$(ProjectDir)engine\Graphics;$(ProjectDir)engine\Framework;$(ProjectDir)engine\Common;$(ProjectDir)engine\Test</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>$(ProjectDir)externals\assimp\include;$(ProjectDir);$(ProjectDir)engine\D3D12Util;$(ProjectDir)engine\Math;$(ProjectDir)engine\Model;$(ProjectDir)engine\Pipeline state;$(ProjectDir)engine\window;$(ProjectDir)engine\Input;$(ProjectDir)engine\Basic functions;$(ProjectDir)engine\Scene;$(ProjectDir)engine\Manager;$(ProjectDir)engine\Audio;$(ProjectDir)engine\Graphics;$(ProjectDir)application\Framework;$(ProjectDir)application\Scene;$(ProjectDir)engine\Framework;$(ProjectDir)engine\Common;$(ProjectDir)engine\Test</AdditionalIncludeDirectories>
     </ClCompile>
     <Link>
       <SubSystem>Windows</SubSystem>

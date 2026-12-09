@@ -1,5 +1,6 @@
 #include "Framework.h"
 #include "SrvManager.h"
+#include "Model.h"
 #include <dbghelp.h>
 #include <strsafe.h>
 #include <iostream> // 追加: Log用
@@ -101,6 +102,7 @@ void Framework::Initialize() {
 
     dxCommon_ = DirectXCommon::GetInstance();
     dxCommon_->Initialize(winApp_);
+    winApp_->ProcessMessage();
 
     SrvManager::GetInstance()->Initialize(dxCommon_);
 
@@ -109,11 +111,13 @@ void Framework::Initialize() {
 
     audio_ = std::make_unique<Audio>();
     audio_->Initialize();
+    winApp_->ProcessMessage();
     
     graphicsPipeline_ = GraphicsPipeline::GetInstance();
     if (graphicsPipeline_) {
         graphicsPipeline_->Initialize(dxCommon_->GetDevice());
     }
+    winApp_->ProcessMessage();
 
     // SRVヒープ作成
     srvDescriptorHeap_ = CreateDescriptorHeap(dxCommon_->GetDevice(), D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV, 128, true);
@@ -142,6 +146,7 @@ void Framework::Finalize() {
 #endif
 
     // Audioはstd::unique_ptrの破棄時にデストラクタで終了処理が行われるため削除
+    Model::ClearCache();
 
     CoUninitialize();
 

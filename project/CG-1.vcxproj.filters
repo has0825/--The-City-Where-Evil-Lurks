@@ -70,25 +70,25 @@
     <ClCompile Include="main.cpp">
       <Filter>Application</Filter>
     </ClCompile>
-    <ClCompile Include="engine\Framework\Game.cpp">
+    <ClCompile Include="application\Framework\Game.cpp">
       <Filter>Application\Framework</Filter>
     </ClCompile>
-    <ClCompile Include="engine\Scene\ClearScene.cpp">
+    <ClCompile Include="application\Scene\ClearScene.cpp">
       <Filter>Application\Scene</Filter>
     </ClCompile>
-    <ClCompile Include="engine\Scene\GameOverScene.cpp">
+    <ClCompile Include="application\Scene\GameOverScene.cpp">
       <Filter>Application\Scene</Filter>
     </ClCompile>
-    <ClCompile Include="engine\Scene\GamePlayScene.cpp">
+    <ClCompile Include="application\Scene\GamePlayScene.cpp">
       <Filter>Application\Scene</Filter>
     </ClCompile>
-    <ClCompile Include="engine\Scene\LoadingScreen.cpp">
+    <ClCompile Include="application\Scene\LoadingScreen.cpp">
       <Filter>Application\Scene</Filter>
     </ClCompile>
-    <ClCompile Include="engine\Scene\SceneFactory.cpp">
+    <ClCompile Include="application\Scene\SceneFactory.cpp">
       <Filter>Application\Scene</Filter>
     </ClCompile>
-    <ClCompile Include="engine\Scene\TitleScene.cpp">
+    <ClCompile Include="application\Scene\TitleScene.cpp">
       <Filter>Application\Scene</Filter>
     </ClCompile>
     <ClCompile Include="engine\Audio\Audio.cpp">
@@ -186,25 +186,25 @@
     </ClCompile>
   </ItemGroup>
   <ItemGroup>
-    <ClInclude Include="engine\Framework\Game.h">
+    <ClInclude Include="application\Framework\Game.h">
       <Filter>Application\Framework</Filter>
     </ClInclude>
-    <ClInclude Include="engine\Scene\ClearScene.h">
+    <ClInclude Include="application\Scene\ClearScene.h">
       <Filter>Application\Scene</Filter>
     </ClInclude>
-    <ClInclude Include="engine\Scene\GameOverScene.h">
+    <ClInclude Include="application\Scene\GameOverScene.h">
       <Filter>Application\Scene</Filter>
     </ClInclude>
-    <ClInclude Include="engine\Scene\GamePlayScene.h">
+    <ClInclude Include="application\Scene\GamePlayScene.h">
       <Filter>Application\Scene</Filter>
     </ClInclude>
-    <ClInclude Include="engine\Scene\LoadingScreen.h">
+    <ClInclude Include="application\Scene\LoadingScreen.h">
       <Filter>Application\Scene</Filter>
     </ClInclude>
-    <ClInclude Include="engine\Scene\SceneFactory.h">
+    <ClInclude Include="application\Scene\SceneFactory.h">
       <Filter>Application\Scene</Filter>
     </ClInclude>
-    <ClInclude Include="engine\Scene\TitleScene.h">
+    <ClInclude Include="application\Scene\TitleScene.h">
       <Filter>Application\Scene</Filter>
     </ClInclude>
     <ClInclude Include="engine\Audio\Audio.h">

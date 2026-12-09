@@ -13,9 +13,13 @@
 
 namespace myEngine {
 
+std::unique_ptr<Input> Input::sInstance_ = nullptr;
+
 Input* Input::GetInstance() {
-    static Input instance;
-    return &instance;
+    if (!sInstance_) {
+        sInstance_ = std::make_unique<Input>(ConstructorKey());
+    }
+    return sInstance_.get();
 }
 
 // 1. 初期化処理

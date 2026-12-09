@@ -1,5 +1,6 @@
 #include "TextureManager.h"
 #include "DirectXCommon.h"
+#include "WinApp.h"
 #include "D3D12Util.h"
 #include <cassert>
 #include <vector>
@@ -21,9 +22,13 @@ static std::wstring ConvertString(const std::string& str) {
     return result;
 }
 
+std::unique_ptr<TextureManager> TextureManager::sInstance_ = nullptr;
+
 TextureManager* TextureManager::GetInstance() {
-    static TextureManager instance;
-    return &instance;
+    if (!sInstance_) {
+        sInstance_ = std::make_unique<TextureManager>(ConstructorKey());
+    }
+    return sInstance_.get();
 }
 
 void TextureManager::Initialize(ID3D12Device* device, const std::string& directoryPath) {
@@ -53,6 +58,8 @@ void TextureManager::LoadTexture(const std::string& fileName) {
         return;
     }
 
+    WinApp::GetInstance()->ProcessMessage();
+
     std::string fullPath = directoryPath_ + fileName;
     std::wstring filePathW = ConvertString(fullPath);
 
@@ -73,6 +80,8 @@ void TextureManager::LoadTexture(const std::string& fileName) {
         assert(false);
         return;
     }
+
+    WinApp::GetInstance()->ProcessMessage();
 
     // WICロード後のフォーマット変換 (グレースケール画像等が赤く描画される問題への対策)
     if (!fullPath.ends_with(".dds")) {
@@ -173,8 +182,10 @@ void TextureManager::LoadTexture(const std::string& fileName) {
     DirectXCommon* dxCommon = DirectXCommon::GetInstance();
     
     // UploadTextureData が内部で自己完結してアップロード・待機まで行う
+    WinApp::GetInstance()->ProcessMessage();
     Microsoft::WRL::ComPtr<ID3D12Resource> intermediateResource =
         UploadTextureData(textureResource.Get(), mipImages, device_, nullptr);
+    WinApp::GetInstance()->ProcessMessage();
 
 
 

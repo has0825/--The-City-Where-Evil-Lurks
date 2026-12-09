@@ -10,6 +10,16 @@ namespace myEngine {
 /// <summary>3Dモデルの読み込みと共通データのキャッシュを管理するシングルトンクラス。</summary>
 class ModelManager {
 public:
+    /// <summary>make_uniqueからコンストラクタを安全に呼び出すためのパスキー。</summary>
+    class ConstructorKey {
+    private:
+        ConstructorKey() = default;
+        friend class ModelManager;
+    };
+
+    /// <summary>Passkey Idiom 用の公開コンストラクタ（クラス内部からのみ生成可能）。</summary>
+    explicit ModelManager(ConstructorKey) {}
+
     /// <summary>シングルトンインスタンスを取得する。</summary>
     static ModelManager* GetInstance();
 
@@ -20,11 +30,13 @@ public:
     std::unique_ptr<Model> CreateModel(const std::string& directoryPath, const std::string& filename);
 
 private:
-    /// <summary>シングルトン用のコンストラクタ・デストラクタおよびコピー禁止定義。</summary>
-    ModelManager() = default;
+    friend struct std::default_delete<ModelManager>;
+    /// <summary>シングルトン用のデストラクタおよびコピー禁止定義。</summary>
     ~ModelManager() = default;
     ModelManager(const ModelManager&) = delete;
     ModelManager& operator=(const ModelManager&) = delete;
+
+    static std::unique_ptr<ModelManager> sInstance_;
 
     /// <summary>指定ファイルからモデル共通データを読み込みキャッシュに登録する。</summary>
     void LoadModel(const std::string& directoryPath, const std::string& filename);
